@@ -1,0 +1,28 @@
+import type { PageSignals, Verdict } from './types.ts';
+
+/** Messages sent to the background worker. */
+export type Request =
+  | { type: 'page-signals'; signals: PageSignals }
+  | { type: 'get-verdict'; tabId: number }
+  | { type: 'reanalyze'; tabId: number }
+  | { type: 'open-false-positive'; hostname: string; trusted: boolean }
+  | { type: 'confirm-false-positive'; hostname: string }
+  | {
+      type: 'save-reference';
+      tabId: number;
+      serviceId: string | null;
+      serviceName: string;
+      legitDomains: string[];
+    }
+  | { type: 'update-lists' };
+
+export type Response =
+  | { ok: true; verdict?: Verdict | null; message?: string }
+  | { ok: false; error: string };
+
+/** Messages sent from the background worker to a content script. */
+export type TabMessage = { type: 'verdict'; verdict: Verdict } | { type: 'collect' };
+
+export function send(req: Request): Promise<Response> {
+  return chrome.runtime.sendMessage(req) as Promise<Response>;
+}

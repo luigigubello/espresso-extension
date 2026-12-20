@@ -1,0 +1,28 @@
+{
+  "name": "espresso-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open source anti-phishing browser extension for Chromium-based browsers and Firefox (desktop and Android).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:chrome": "node scripts/build.mjs chrome",
+    "build:firefox": "node scripts/build.mjs firefox",
+    "watch": "node scripts/build.mjs --watch",
+    "package": "node scripts/build.mjs --zip",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "icons": "node scripts/make-icons.mjs",
+    "lists": "node scripts/build-lists.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

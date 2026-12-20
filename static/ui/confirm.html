@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Espresso — false positive</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<main>
+  <h1>Mark as not phishing?</h1>
+  <div class="card">
+    <p>Espresso will stop warning you about:</p>
+    <p><code id="host"></code></p>
+    <p class="muted">Only this exact hostname is trusted, not the whole domain. Phishing pages often ask you to dismiss warnings: confirm only if you are sure this site is genuine.</p>
+    <div class="row">
+      <button id="confirm" class="danger">Yes, trust this site</button>
+      <button id="cancel" class="secondary">Cancel</button>
+    </div>
+    <div id="status" class="status"></div>
+  </div>
+</main>
+<script src="confirm.js"></script>
+</body>
+</html>

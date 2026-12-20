@@ -1,0 +1,85 @@
+// Background entry point: a service worker on Chrome, an event page on Firefox.
+
+import type { Request, Response } from '../shared/messages.ts';
+import { addFalsePositive, clearTab, clearVerdict, getServices, getVerdict } from '../shared/storage.ts';
+import { analyzeTab, saveReferenceFromTab, updateBadge } from './analysis.ts';
+import { updateLists } from './lists.ts';
+import { registerNavigationListeners } from './navigation.ts';
+
+const LIST_ALARM = 'update-lists';
+const EXTENSION_ORIGIN = chrome.runtime.getURL('');
+
+registerNavigationListeners();
+
+chrome.runtime.onInstalled.addListener(async () => {
+  await getServices(); // seeds the default services
+  await chrome.alarms.create(LIST_ALARM, { periodInMinutes: 24 * 60, delayInMinutes: 1 });
+  // Firefox MV3 treats host permissions as optional: ask for them on install.
+  const granted = await chrome.permissions.contains({ origins: ['<all_urls>'] });
+  if (!granted) await chrome.tabs.create({ url: chrome.runtime.getURL('ui/onboarding.html') });
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === LIST_ALARM) updateLists().catch((e) => console.warn('List update failed', e));
+});
+
+// A new page load in a tab invalidates the previous verdict.
+chrome.tabs.onUpdated.addListener((tabId, info) => {
+  if (info.status === 'loading' && info.url) {
+    clearVerdict(tabId).catch(() => {});
+    updateBadge(tabId, null);
+  }
+});
+chrome.tabs.onRemoved.addListener((tabId) => {
+  clearTab(tabId).catch(() => {});
+});
+
+function fromExtensionPage(sender: chrome.runtime.MessageSender): boolean {
+  return !!sender.url?.startsWith(EXTENSION_ORIGIN) && sender.id === chrome.runtime.id;
+}
+
+async function handle(req: Request, sender: chrome.runtime.MessageSender): Promise<Response> {
+  switch (req.type) {
+    case 'page-signals': {
+      const tabId = sender.tab?.id;
+      if (tabId === undefined || sender.frameId !== 0) return { ok: false, error: 'not a top frame' };
+      return { ok: true, verdict: await analyzeTab(tabId, req.signals) };
+    }
+    case 'get-verdict':
+      return { ok: true, verdict: await getVerdict(req.tabId) };
+    case 'reanalyze': {
+      if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
+      await chrome.tabs.sendMessage(req.tabId, { type: 'collect' }).catch(() => {});
+      return { ok: true };
+    }
+    case 'open-false-positive': {
+      // The banner lives in the page, which could trick the user into clicking
+      // it (overlays) but cannot fake a trusted event. The final decision is
+      // taken on an extension page that the website cannot touch.
+      if (!req.trusted || !sender.tab) return { ok: false, error: 'untrusted' };
+      const url = chrome.runtime.getURL(`ui/confirm.html?host=${encodeURIComponent(req.hostname)}&tab=${sender.tab.id}`);
+      await chrome.tabs.create({ url, index: (sender.tab.index ?? 0) + 1 });
+      return { ok: true };
+    }
+    case 'confirm-false-positive': {
+      if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
+      await addFalsePositive(req.hostname);
+      return { ok: true, message: `${req.hostname} added to false positives.` };
+    }
+    case 'save-reference': {
+      if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
+      return { ok: true, message: await saveReferenceFromTab(req.tabId, req.serviceId, req.serviceName, req.legitDomains) };
+    }
+    case 'update-lists': {
+      if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
+      return { ok: true, message: await updateLists() };
+    }
+  }
+}
+
+chrome.runtime.onMessage.addListener((req: Request, sender, sendResponse) => {
+  handle(req, sender)
+    .then(sendResponse)
+    .catch((e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+  return true; // keep the channel open for the async response
+});

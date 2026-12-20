@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Espresso settings</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<main>
+  <h1>Espresso settings</h1>
+
+  <section class="card">
+    <h2>Privacy</h2>
+    <label class="inline"><input type="checkbox" id="localOnly"> Local only: never send domains to RDAP or Certificate Transparency services</label>
+    <label class="inline"><input type="checkbox" id="disableListUpdates"> Also disable the daily list download (fully offline)</label>
+    <label class="inline"><input type="checkbox" id="rdap"> Look up the registration date via RDAP</label>
+    <label class="inline"><input type="checkbox" id="certificateTransparency"> Fall back to the first certificate (crt.sh, Cert Spotter) when RDAP has no date</label>
+    <label class="inline"><input type="checkbox" id="fetchExternalScripts"> Re-download the scripts of login pages to inspect them</label>
+    <p class="muted">External lookups only run on pages with a login form that are not official or very popular domains, and results are cached for 7 days.</p>
+  </section>
+
+  <section class="card">
+    <h2>Detection</h2>
+    <label class="inline"><input type="checkbox" id="visualMatching"> Compare screenshots of login pages with the saved references</label>
+    <label class="inline"><input type="checkbox" id="autoEnrollReferences"> Save references automatically when I visit an official login page</label>
+    <label for="visualThreshold">Visual similarity threshold (0.5–1)</label>
+    <input type="number" id="visualThreshold" min="0.5" max="1" step="0.01">
+    <label for="suspiciousScore">Score for "suspicious"</label>
+    <input type="number" id="suspiciousScore" min="1" max="500">
+    <label for="dangerousScore">Score for "probably phishing"</label>
+    <input type="number" id="dangerousScore" min="1" max="500">
+    <label for="listsBaseUrl">Lists URL</label>
+    <input type="url" id="listsBaseUrl">
+    <div class="row">
+      <button id="save-settings">Save</button>
+      <button id="update-lists" class="secondary">Update lists now</button>
+    </div>
+    <div id="settings-status" class="status"></div>
+  </section>
+
+  <section class="card">
+    <h2>Protected services</h2>
+    <p class="muted">Each service has the hosts where its login is legitimate and the screenshots used for comparison. Add new ones from the toolbar popup while you are on the real login page.</p>
+    <div id="services"></div>
+  </section>
+
+  <section class="card">
+    <h2>False positives</h2>
+    <div id="false-positives"></div>
+  </section>
+
+  <section class="card">
+    <h2>Backup</h2>
+    <div class="row">
+      <button id="export" class="secondary">Export</button>
+      <label class="inline"><input type="file" id="import" accept="application/json"> Import</label>
+    </div>
+    <div id="backup-status" class="status"></div>
+  </section>
+</main>
+<script src="options.js"></script>
+</body>
+</html>

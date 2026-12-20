@@ -1,0 +1,95 @@
+# Espresso Anti-Phishing
+
+Open source browser extension that warns you when a login page is probably phishing.
+It works on Chromium-based browsers (Chrome ≥ 116, Edge, Brave, Vivaldi, including Vivaldi on Android) and on Firefox (desktop ≥ 140, Android ≥ 142).
+
+It is the browser counterpart of [espresso](https://github.com/luigigubello/espresso), a scanner for phishing sites created with phishing-as-a-service (PhaaS) kits. The threat model is described in [this post](https://gubello.me/blog/threat-model-phaas-platform-abuses/).
+
+Running inside the user's browser has one big advantage over a scanner: the page is seen exactly as the victim sees it, after the Cloudflare Turnstile has been solved by a human and with a real browser that passes every anti-bot check.
+
+## How it works
+
+The analysis starts on every page, but the expensive and network-bound checks only run on pages that look like a login (password field, or e-mail field plus a "Sign in / Next / Accedi" button) and are neither an official login host nor a popular domain.
+
+| Area | Signal | Where |
+| --- | --- | --- |
+| Domain | Registration date (RDAP via the IANA bootstrap) | `src/background/rdap.ts` |
+| Domain | First certificate in CT logs (crt.sh, Cert Spotter) when RDAP has no date | `src/background/ct.ts` |
+| Domain | Shared hosting platform (private section of the Public Suffix List: `pages.dev`, `github.io`, …) | `src/shared/psl.ts` |
+| Domain | Popular domain (Tranco top 100k), public phishing feed | `src/background/lists.ts` |
+| Domain | Bare IP, punycode | `src/shared/scoring.ts` |
+| Network | Redirect chain, URL shorteners, Cloudflare headers | `src/background/navigation.ts` |
+| Page | Captcha (Turnstile) in front of a login form | `src/content/collect.ts` |
+| Page | Brand assets (e.g. `aadcdn.msftauth.net`) and brand names on a non-brand domain | `src/shared/scoring.ts` |
+| Page | Lure phrases (EN/IT), checked on the *rendered* text, so keywords split across `<span>`s or zero-width characters do not evade it | `src/shared/heuristics.ts` |
+| JavaScript | Obfuscation (obfuscator.io identifiers, hex escapes, `eval`/`atob` chains, base64 blobs, anti-debugging) | `src/shared/heuristics.ts` |
+| JavaScript | Anti-bot checks (`navigator.webdriver`, Selenium/PhantomJS artifacts, plugins/mimeTypes) | `src/shared/heuristics.ts` |
+| JavaScript | Exfiltration to Telegram bots, Discord webhooks, form-to-mail services, IP geolocation | `src/shared/heuristics.ts` |
+| Visual | Screenshot similarity (dHash, full frame + centred crop) with saved login pages | `src/shared/dhash.ts`, `src/background/screenshot.ts` |
+
+Each finding adds (or removes) points; the totals for "suspicious" and "probably phishing" are configurable. The scoring is a pure function in `src/shared/scoring.ts` and is covered by tests.
+
+### Visual references
+
+Microsoft is protected by default. The extension has no built-in screenshot: the first time you open the real Microsoft login page (one of the hosts in `src/shared/defaults.ts`), it saves a reference automatically. You can add any other service from the toolbar popup: open its real login page and press **Save screenshot**. Only the perceptual hashes are stored, never the images.
+
+### Warning banner and false positives
+
+When a page is suspicious, a large banner appears at the top of the page. It lives in a closed shadow root and is re-attached if the page removes it; the toolbar badge (`!` or `?`) is a second signal that the page cannot touch.
+
+**Not phishing** opens a confirmation page of the extension: the website cannot click it for you (clickjacking, synthetic events). False positives are stored per full hostname, so trusting `foo.pages.dev` does not trust every site on `pages.dev`.
+
+## Privacy
+
+- Page content, scripts and screenshots are analysed locally and never leave the browser.
+- For unknown login pages only, the registrable domain is sent to the RDAP server of its TLD and, if needed, to crt.sh or Cert Spotter. Results are cached for 7 days.
+- Once a day the extension downloads static lists from GitHub Pages (see below). This reveals nothing about the sites you visit.
+- **Local only** mode disables the domain lookups; the lists download can be disabled too.
+
+## Development
+
+Everything runs in a container, nothing needs to be installed on the host:
+
+```sh
+docker run --rm -v "$PWD":/app -w /app node:22 sh -c "apt-get update -qq && apt-get install -y -qq zip >/dev/null && npm ci && npm run typecheck && npm test && npm run package"
+```
+
+or build the image in this repository: `docker build -t espresso-ext . && docker run --rm -v "$PWD/dist":/app/dist espresso-ext`.
+
+Output: `dist/chrome/`, `dist/firefox/` and the zip packages in `dist/`.
+
+Dependencies are build-time only (esbuild, TypeScript and type definitions). Tests use the built-in `node:test` runner with Node's TypeScript type stripping (Node ≥ 22.18).
+
+### Load the extension
+
+- **Chrome / Edge / Brave / Vivaldi**: `chrome://extensions` → Developer mode → *Load unpacked* → `dist/chrome`.
+- **Firefox desktop**: `about:debugging#/runtime/this-firefox` → *Load Temporary Add-on* → `dist/firefox/manifest.json`. Firefox asks for the host permission on the onboarding page.
+- **Firefox for Android**: `npx web-ext run -t firefox-android -s dist/firefox --android-device <id>` (requires adb), or a signed build from AMO.
+- **Vivaldi for Android**: install from the Chrome Web Store once published. Not every desktop API behaves the same on mobile: test the screenshot path in particular.
+
+### Lists on GitHub Pages
+
+`.github/workflows/lists.yml` runs daily, builds `psl.dat`, `tranco.txt`, `feed.txt` and `manifest.json` (with SHA-256 checksums) and publishes them on GitHub Pages. Then set the URL in `src/shared/defaults.ts` (`listsBaseUrl`) or in the extension settings.
+
+Notes:
+- GitHub Pages on a private repository needs a paid plan, and the published site is public anyway. You can also publish the lists from a separate public repository.
+- Check the terms of use of the OpenPhish community feed before shipping it.
+- The checksums only detect corrupted downloads. Signing the manifest (e.g. with a key embedded in the extension) would protect against a compromised Pages site.
+
+## Before publishing
+
+- `scripts/build.mjs`: set the Firefox add-on ID (`GECKO_ID`).
+- Firefox requires `data_collection_permissions` in the manifest. It is set to `none`; check whether sending domains to RDAP/CT services counts as data transmission under Mozilla's current policy.
+- Calibrate the thresholds (`visualThreshold`, `suspiciousScore`, `dangerousScore`) on real samples: the defaults are a starting point.
+
+## Known limitations and ideas
+
+- dHash is cheap but fragile to big layout changes. An embedding model (e.g. MobileNet via ONNX Runtime Web, which runs in WASM) would be more robust, at the cost of a few MB.
+- Text rendered as images is not read (would need OCR).
+- AiTM reverse proxies serve the real Microsoft page: the visual match and the brand-assets check catch them, the content heuristics alone do not.
+- No WHOIS fallback for TLDs without RDAP (port 43 is not reachable from an extension).
+- UI strings are English only; `_locales` (i18n) is still to do.
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE).

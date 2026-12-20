@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { DEFAULT_SERVICES, DEFAULT_SETTINGS } from '../src/shared/defaults.ts';
+import { analyzeScript } from '../src/shared/heuristics.ts';
+import { evaluate, type AnalysisInput } from '../src/shared/scoring.ts';
+import type { PageSignals } from '../src/shared/types.ts';
+
+const NOW = Date.parse('2026-12-20T12:00:00Z');
+const DAY = 86_400_000;
+
+function signals(over: Partial<PageSignals> = {}): PageSignals {
+  return {
+    url: 'https://example.com/',
+    title: '',
+    hasPasswordField: false,
+    hasLoginForm: false,
+    formActionHosts: [],
+    resourceHosts: [],
+    text: '',
+    inlineScripts: [],
+    externalScriptUrls: [],
+    hasTurnstile: false,
+    ...over,
+  };
+}
+
+function input(over: Partial<AnalysisInput> = {}): AnalysisInput {
+  return {
+    url: 'https://example.com/',
+    hostname: 'example.com',
+    registrableDomain: 'example.com',
+    page: signals(),
+    scripts: [],
+    domain: null,
+    navigation: null,
+    inAllowlist: false,
+    inPhishingFeed: false,
+    visual: null,
+    services: structuredClone(DEFAULT_SERVICES),
+    settings: DEFAULT_SETTINGS,
+    falsePositive: false,
+    now: NOW,
+    ...over,
+  };
+}
+
+test('an ordinary page without a login form is safe', () => {
+  assert.equal(evaluate(input()).level, 'safe');
+});
+
+test('typical PhaaS Microsoft lure is dangerous', () => {
+  const v = evaluate(
+    input({
+      url: 'https://secure-docs-review.com/',
+      hostname: 'secure-docs-review.com',
+      registrableDomain: 'secure-docs-review.com',
+      page: signals({
+        hasPasswordField: true,
+        hasTurnstile: true,
+        title: 'Sign in to your account',
+        text: 'microsoft sign in to view document',
+        resourceHosts: ['aadcdn.msftauth.net'],
+      }),
+      domain: {
+        registrableDomain: 'secure-docs-review.com',
+        sharedPlatform: null,
+        createdAt: NOW - 3 * DAY,
+        createdAtSource: 'rdap',
+        registrar: 'Example Registrar',
+        rdapStatus: 'ok',
+        fetchedAt: NOW,
+      },
+      scripts: [analyzeScript('if (navigator.webdriver) location="https://bing.com"')],
+    }),
+  );
+  assert.equal(v.level, 'dangerous');
+  const ids = v.findings.map((f) => f.id);
+  assert.ok(ids.includes('domain.very-young'));
+  assert.ok(ids.includes('brand.assets.microsoft'));
+  assert.ok(ids.includes('js.anti-bot'));
+});
+
+test('a visual match alone on an unknown login page is dangerous', () => {
+  const v = evaluate(
+    input({
+      page: signals({ hasPasswordField: true }),
+      visual: { serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.93 },
+    }),
+  );
+  assert.equal(v.level, 'dangerous');
+});
+
+test('the official Microsoft login is safe even if it loads Microsoft assets', () => {
+  const v = evaluate(
+    input({
+      url: 'https://login.microsoftonline.com/common/oauth2',
+      hostname: 'login.microsoftonline.com',
+      registrableDomain: 'microsoftonline.com',
+      page: signals({ hasPasswordField: true, resourceHosts: ['aadcdn.msftauth.net'], text: 'microsoft sign in' }),
+      visual: { serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 1 },
+    }),
+  );
+  assert.equal(v.level, 'safe');
+});
+
+test('forms.office.com is not treated as an official login host', () => {
+  const v = evaluate(
+    input({
+      hostname: 'forms.office.com',
+      page: signals({ hasPasswordField: true }),
+      visual: { serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.95 },
+    }),
+  );
+  assert.notEqual(v.level, 'safe');
+});
+
+test('false positives are reported as safe but keep their findings', () => {
+  const v = evaluate(
+    input({
+      page: signals({ hasPasswordField: true }),
+      visual: { serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.95 },
+      falsePositive: true,
+    }),
+  );
+  assert.equal(v.level, 'safe');
+  assert.ok(v.findings.length > 0);
+});
+
+test('login on a shared platform behind a shortener is suspicious', () => {
+  const v = evaluate(
+    input({
+      url: 'https://x1.pages.dev/',
+      hostname: 'x1.pages.dev',
+      page: signals({ hasLoginForm: true, hasTurnstile: true, text: 'your session has expired' }),
+      domain: {
+        registrableDomain: 'x1.pages.dev',
+        sharedPlatform: 'pages.dev',
+        createdAt: null,
+        createdAtSource: null,
+        registrar: null,
+        rdapStatus: 'skipped',
+        fetchedAt: NOW,
+      },
+      navigation: {
+        requestId: '1',
+        chain: ['https://bit.ly/abc', 'https://www.google.com/url?q=x', 'https://x1.pages.dev/'],
+        cloudflare: true,
+        cloudflareChallenge: false,
+        server: 'cloudflare',
+        updatedAt: NOW,
+      },
+    }),
+  );
+  assert.ok(v.level === 'suspicious' || v.level === 'dangerous', `${v.level} ${v.score}`);
+});

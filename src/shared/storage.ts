@@ -1,0 +1,98 @@
+// Typed wrappers around chrome.storage. Works in Chrome and Firefox (MV3),
+// both of which expose the promise based `chrome.*` namespace.
+
+import { DEFAULT_SERVICES, DEFAULT_SETTINGS } from './defaults.ts';
+import type { DomainInfo, NavigationInfo, ProtectedService, Settings, Verdict } from './types.ts';
+
+const local = () => chrome.storage.local;
+// storage.session lives in memory and survives service worker restarts.
+const session = () => chrome.storage.session ?? chrome.storage.local;
+
+async function getLocal<T>(key: string, fallback: T): Promise<T> {
+  const r = await local().get(key);
+  return (r[key] as T | undefined) ?? fallback;
+}
+
+export async function getSettings(): Promise<Settings> {
+  const stored = await getLocal<Partial<Settings>>('settings', {});
+  return { ...DEFAULT_SETTINGS, ...stored };
+}
+
+export async function saveSettings(s: Partial<Settings>): Promise<void> {
+  await local().set({ settings: { ...(await getSettings()), ...s } });
+}
+
+export async function getServices(): Promise<ProtectedService[]> {
+  const stored = await getLocal<ProtectedService[] | null>('services', null);
+  if (stored) return stored;
+  await local().set({ services: DEFAULT_SERVICES });
+  return structuredClone(DEFAULT_SERVICES);
+}
+
+export async function saveServices(services: ProtectedService[]): Promise<void> {
+  await local().set({ services });
+}
+
+/** False positives are stored per full hostname, never per registrable domain. */
+export async function getFalsePositives(): Promise<string[]> {
+  return getLocal<string[]>('falsePositives', []);
+}
+
+export async function addFalsePositive(hostname: string): Promise<void> {
+  const list = new Set(await getFalsePositives());
+  list.add(hostname.toLowerCase());
+  await local().set({ falsePositives: [...list].sort() });
+}
+
+export async function removeFalsePositive(hostname: string): Promise<void> {
+  const list = (await getFalsePositives()).filter((h) => h !== hostname);
+  await local().set({ falsePositives: list });
+}
+
+// --- Domain cache -----------------------------------------------------------
+
+const DOMAIN_TTL = 7 * 24 * 60 * 60 * 1000;
+
+export async function getCachedDomain(domain: string, now = Date.now()): Promise<DomainInfo | null> {
+  const cache = await getLocal<Record<string, DomainInfo>>('domainCache', {});
+  const hit = cache[domain];
+  return hit && now - hit.fetchedAt < DOMAIN_TTL ? hit : null;
+}
+
+export async function setCachedDomain(info: DomainInfo): Promise<void> {
+  const cache = await getLocal<Record<string, DomainInfo>>('domainCache', {});
+  cache[info.registrableDomain] = info;
+  // Keep the cache bounded.
+  const entries = Object.entries(cache).sort((a, b) => b[1].fetchedAt - a[1].fetchedAt).slice(0, 2000);
+  await local().set({ domainCache: Object.fromEntries(entries) });
+}
+
+// --- Per-tab state (session storage) -----------------------------------------
+
+export async function getNavigation(tabId: number): Promise<NavigationInfo | null> {
+  const key = `nav:${tabId}`;
+  const r = await session().get(key);
+  return (r[key] as NavigationInfo | undefined) ?? null;
+}
+
+export async function setNavigation(tabId: number, nav: NavigationInfo): Promise<void> {
+  await session().set({ [`nav:${tabId}`]: nav });
+}
+
+export async function getVerdict(tabId: number): Promise<Verdict | null> {
+  const key = `verdict:${tabId}`;
+  const r = await session().get(key);
+  return (r[key] as Verdict | undefined) ?? null;
+}
+
+export async function setVerdict(tabId: number, verdict: Verdict): Promise<void> {
+  await session().set({ [`verdict:${tabId}`]: verdict });
+}
+
+export async function clearVerdict(tabId: number): Promise<void> {
+  await session().remove(`verdict:${tabId}`);
+}
+
+export async function clearTab(tabId: number): Promise<void> {
+  await session().remove([`nav:${tabId}`, `verdict:${tabId}`]);
+}
