@@ -1,4 +1,4 @@
-// Static lists published daily by .github/workflows/lists.yml on GitHub Pages:
+// Static lists published daily by .github/workflows/lists.yml on the `lists` branch:
 // the Public Suffix List, a Tranco top list (allowlist) and a phishing feed.
 // A PSL snapshot and a tiny allowlist ship with the extension as fallbacks.
 

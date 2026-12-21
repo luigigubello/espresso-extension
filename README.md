@@ -43,7 +43,7 @@ When a page is suspicious, a large banner appears at the top of the page. It liv
 
 - Page content, scripts and screenshots are analysed locally and never leave the browser.
 - For unknown login pages only, the registrable domain is sent to the RDAP server of its TLD and, if needed, to crt.sh or Cert Spotter. Results are cached for 7 days.
-- Once a day the extension downloads static lists from GitHub Pages (see below). This reveals nothing about the sites you visit.
+- Once a day the extension downloads static lists from this repository (`lists` branch, see below). This reveals nothing about the sites you visit.
 - **Local only** mode disables the domain lookups; the lists download can be disabled too.
 
 ## Development
@@ -67,14 +67,22 @@ Dependencies are build-time only (esbuild, TypeScript and type definitions). Tes
 - **Firefox for Android**: `npx web-ext run -t firefox-android -s dist/firefox --android-device <id>` (requires adb), or a signed build from AMO.
 - **Vivaldi for Android**: install from the Chrome Web Store once published. Not every desktop API behaves the same on mobile: test the screenshot path in particular.
 
-### Lists on GitHub Pages
+### Lists (`lists` branch)
 
-`.github/workflows/lists.yml` runs daily, builds `psl.dat`, `tranco.txt`, `feed.txt` and `manifest.json` (with SHA-256 checksums) and publishes them on GitHub Pages. Then set the URL in `src/shared/defaults.ts` (`listsBaseUrl`) or in the extension settings.
+`.github/workflows/lists.yml` runs daily and builds `psl.dat`, `tranco.txt`, `feed.txt` and `manifest.json` (with SHA-256 checksums). It force-pushes them as a single orphan commit to the `lists` branch, so the repository history does not grow. The extension downloads them from `https://raw.githubusercontent.com/<owner>/<repo>/lists/` (`listsBaseUrl` in `src/shared/defaults.ts`, also editable in the settings).
+
+The workflow is split in two jobs: `build` downloads the sources and runs the script with read-only permissions; `publish` has `contents: write`, checks out no code and only pushes `HEAD:refs/heads/lists`.
+
+`GITHUB_TOKEN` cannot be restricted to a single branch, so the restriction is enforced by two repository rulesets in `.github/rulesets/`:
+
+- `branches-except-lists.json`: on every branch except `lists`, block creation, updates, deletion and force pushes;
+- `tags.json`: the same for every tag.
+
+Repository admins are in the bypass list, so you can still push to `main`; GitHub Actions cannot. Import both files from *Settings → Rules → Rulesets → New ruleset → Import a ruleset* before enabling the workflow. If you prefer pull requests for `main`, add a `pull_request` rule to the first ruleset.
 
 Notes:
-- GitHub Pages on a private repository needs a paid plan, and the published site is public anyway. You can also publish the lists from a separate public repository.
 - Check the terms of use of the OpenPhish community feed before shipping it.
-- The checksums only detect corrupted downloads. Signing the manifest (e.g. with a key embedded in the extension) would protect against a compromised Pages site.
+- The checksums only detect corrupted downloads. Signing the manifest (e.g. with a key embedded in the extension) would protect against a compromised workflow.
 
 ## Before publishing
 

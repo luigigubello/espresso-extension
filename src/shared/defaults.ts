@@ -11,8 +11,8 @@ export const DEFAULT_SETTINGS: Settings = {
   visualThreshold: 0.88,
   suspiciousScore: 35,
   dangerousScore: 65,
-  // Published by .github/workflows/lists.yml. Change it to your own GitHub Pages URL.
-  listsBaseUrl: 'https://luigigubello.github.io/espresso-extension/lists/',
+  // Published by .github/workflows/lists.yml on the `lists` branch.
+  listsBaseUrl: 'https://raw.githubusercontent.com/luigigubello/espresso-extension/lists/',
 };
 
 export const DEFAULT_SERVICES: ProtectedService[] = [
