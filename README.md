@@ -48,23 +48,28 @@ When a page is suspicious, a large banner appears at the top of the page. It liv
 
 ## Development
 
-Everything runs in a container, nothing needs to be installed on the host:
+You only need Docker. `./dev` runs every task in a container and nothing is installed on your machine:
 
 ```sh
-docker run --rm -v "$PWD":/app -w /app node:22 sh -c "apt-get update -qq && apt-get install -y -qq zip >/dev/null && npm ci && npm run typecheck && npm test && npm run package"
+./dev check    # typecheck, unit tests, build
+./dev e2e      # load the extension in headless Chromium
+./dev ci       # everything, plus dist/*.zip (what GitHub Actions runs)
+./dev help     # all commands
 ```
 
-or build the image in this repository: `docker build -t espresso-ext . && docker run --rm -v "$PWD/dist":/app/dist espresso-ext`.
+The first run downloads the images; the one for `e2e` includes a full Chromium. Output goes to `dist/chrome/`, `dist/firefox/` and `dist/*.zip`. `./dev clean` removes the output and the images.
 
-Output: `dist/chrome/`, `dist/firefox/` and the zip packages in `dist/`.
+Containers run as your user, without network or capabilities, and see the source read-only: they can only write `dist/`. The commands that change dependencies (`add`, `remove`, `lock`) and `icons` are the exception. Dependencies stay inside the image, so there is no `node_modules/` in the repository. If your editor needs it for autocompletion, attach it to a container.
 
-Dependencies are build-time only (esbuild, TypeScript and type definitions). Tests use the built-in `node:test` runner with Node's TypeScript type stripping (Node ≥ 22.18).
+Dependencies are for development only (esbuild, TypeScript, type definitions, playwright-core). To pin the base image, append the digest printed by `docker buildx imagetools inspect node:22-trixie-slim` to the `FROM` line of the `Dockerfile`.
+
+`CLAUDE.md` gives context to Claude Code agents, and `.claude/settings.json` denies direct calls to npm, Node, Homebrew and pip on the host. Those rules match the command text: they prevent mistakes, they are not a sandbox.
 
 ### Load the extension
 
 - **Chrome / Edge / Brave / Vivaldi**: `chrome://extensions` → Developer mode → *Load unpacked* → `dist/chrome`.
 - **Firefox desktop**: `about:debugging#/runtime/this-firefox` → *Load Temporary Add-on* → `dist/firefox/manifest.json`. Firefox asks for the host permission on the onboarding page.
-- **Firefox for Android**: `npx web-ext run -t firefox-android -s dist/firefox --android-device <id>` (requires adb), or a signed build from AMO.
+- **Firefox for Android**: a signed build from AMO, or `web-ext run -t firefox-android` over adb. The latter is the one task that needs a tool on the host, because Docker Desktop cannot reach USB devices.
 - **Vivaldi for Android**: install from the Chrome Web Store once published. Not every desktop API behaves the same on mobile: test the screenshot path in particular.
 
 ### Lists (`lists` branch)

@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(npm *)",
+      "Bash(npx *)",
+      "Bash(node *)",
+      "Bash(corepack *)",
+      "Bash(yarn *)",
+      "Bash(pnpm *)",
+      "Bash(bun *)",
+      "Bash(brew *)",
+      "Bash(pip *)",
+      "Bash(pip3 *)"
+    ]
+  }
+}
