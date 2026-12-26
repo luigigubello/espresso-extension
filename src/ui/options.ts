@@ -4,12 +4,10 @@ import {
   getServices,
   getSettings,
   removeFalsePositive,
-  saveServices,
+  editServices,
   saveSettings,
-  updateService,
 } from '../shared/storage.ts';
-import { hostnameOf } from '../shared/hostname.ts';
-import { addService, parseLoginUrl } from '../shared/services.ts';
+import { parseLoginUrl } from '../shared/services.ts';
 import type { ProtectedService, Settings } from '../shared/types.ts';
 import { $, el } from './common.ts';
 import { renderModeChoice } from './mode.ts';
@@ -54,18 +52,28 @@ async function storeSettings(): Promise<void> {
 let editing = false;
 
 function serviceCard(svc: ProtectedService): HTMLElement {
+  const name = el('input');
+  name.type = 'text';
+  name.maxLength = 60;
+  name.value = svc.name;
   const domains = el('textarea');
   domains.value = svc.legitDomains.join('\n');
   const keywords = el('input');
   keywords.type = 'text';
   keywords.value = svc.brandKeywords.join(', ');
-  for (const input of [domains, keywords]) input.addEventListener('input', () => (editing = true));
+  for (const input of [name, domains, keywords]) input.addEventListener('input', () => (editing = true));
+
+  const edit = (change: (s: ProtectedService) => void) =>
+    editServices((all) => {
+      const current = all.find((s) => s.id === svc.id);
+      if (current) change(current);
+    });
 
   const refs = el('table');
   for (const r of svc.references) {
     const del = el('button', { className: 'secondary', textContent: 'Delete' });
     del.addEventListener('click', async () => {
-      await updateService(svc.id, (s) => (s.references = s.references.filter((x) => x.id !== r.id)));
+      await edit((s) => (s.references = s.references.filter((x) => x.id !== r.id)));
       await renderServices();
     });
     refs.append(
@@ -73,7 +81,7 @@ function serviceCard(svc: ProtectedService): HTMLElement {
         'tr',
         {},
         el('td', {}, el('code', { textContent: r.sourceUrl })),
-        el('td', { className: 'muted', textContent: `${new Date(r.capturedAt).toLocaleString()} · ${r.viewport.width < 600 ? 'phone layout' : 'desktop layout'}, ${Math.round(r.viewport.width)}×${Math.round(r.viewport.height)}` }),
+        el('td', { className: 'muted', textContent: `${new Date(r.capturedAt).toLocaleString()} · ${r.viewport.width < 600 ? 'phone layout' : 'computer layout'}${r.passwordStep ? ', password page' : ''}, ${Math.round(r.viewport.width)}×${Math.round(r.viewport.height)}` }),
         el('td', {}, del),
       ),
     );
@@ -81,7 +89,8 @@ function serviceCard(svc: ProtectedService): HTMLElement {
 
   const save = el('button', { textContent: 'Save' });
   save.addEventListener('click', async () => {
-    await updateService(svc.id, (s) => {
+    await edit((s) => {
+      s.name = name.value.trim() || s.name;
       s.legitDomains = domains.value.split('\n').map((d) => d.trim().toLowerCase()).filter(Boolean);
       s.brandKeywords = keywords.value.split(',').map((k) => k.trim().toLowerCase()).filter(Boolean);
     });
@@ -92,7 +101,7 @@ function serviceCard(svc: ProtectedService): HTMLElement {
     const remove = el('button', { className: 'danger', textContent: 'Remove service' });
     remove.addEventListener('click', async () => {
       if (!confirm(`Remove ${svc.name} and its references?`)) return;
-      await saveServices((await getServices()).filter((s) => s.id !== svc.id));
+      await editServices((all) => void all.splice(0, all.length, ...all.filter((s) => s.id !== svc.id)));
       await renderServices();
     });
     row.append(remove);
@@ -103,6 +112,8 @@ function serviceCard(svc: ProtectedService): HTMLElement {
     { className: 'card' },
     el('strong', { textContent: svc.name }),
     el('span', { className: 'muted', textContent: ` · ${svc.references.length} reference(s) saved on this device${svc.builtin ? ', plus the built-in ones for desktop and phone' : ''}` }),
+    svc.builtin ? '' : el('label', { textContent: 'Name' }),
+    svc.builtin ? '' : name,
     el('label', { textContent: 'Legitimate login hosts (one per line)' }),
     domains,
     el('label', { textContent: 'Brand keywords (comma separated)' }),
@@ -118,23 +129,45 @@ async function renderServices(): Promise<void> {
   $('services').replaceChildren(...services.map((s) => serviceCard(s)));
 }
 
-/** Adds a service from the address of its login page, then opens the page to learn how it looks. */
-async function addLogin(): Promise<void> {
-  const name = $('new-name') as HTMLInputElement;
-  const address = $('new-url') as HTMLInputElement;
-  const url = parseLoginUrl(address.value);
-  if (!url) throw new Error('This is not a web address.');
-  const services = await getServices();
-  const service = addService(services, name.value, [hostnameOf(url)!]);
-  await saveServices(services);
-  await renderServices();
-  name.value = address.value = '';
-  const { visualMatching, autoEnrollReferences } = await getSettings();
-  $('add-status').textContent =
-    visualMatching && autoEnrollReferences
-      ? `${service.name} added. Its login page is open in a new tab: Espresso saves how it looks as soon as the form is visible.`
-      : `${service.name} added. To compare screenshots too, save its login page from the toolbar popup.`;
-  await chrome.tabs.create({ url });
+/** Opens each login page twice, as wide as a computer and as a phone, to learn how it looks. */
+async function learnLogins(): Promise<void> {
+  const box = $('new-urls') as HTMLTextAreaElement;
+  const button = $('learn') as HTMLButtonElement;
+  const lines = [...new Set(box.value.split('\n').map((l) => l.trim()).filter(Boolean))];
+  const { os } = await chrome.runtime.getPlatformInfo();
+  // On a phone there is only one layout to see. The windows are opened one at a time.
+  const layouts = os === 'android' ? [{ phone: true, label: 'phone' }] : [{ phone: false, label: 'computer' }, { phone: true, label: 'phone' }];
+
+  const failed: string[] = [];
+  const rows = lines.map((line) => el('li', {}, el('code', { textContent: line }), ' ', el('span', { className: 'muted', textContent: 'waiting' })));
+  $('learn-log').replaceChildren(...rows);
+  button.disabled = true;
+  try {
+    for (const [i, line] of lines.entries()) {
+      const status = rows[i]!.lastElementChild!;
+      const url = parseLoginUrl(line);
+      const saved: string[] = [];
+      let name = '';
+      let error = url ? '' : 'This is not a web address.';
+      for (const { phone, label } of url ? layouts : []) {
+        status.textContent = `opening the ${label} layout…`;
+        const res = await send({ type: 'learn-login', url: url!, phone });
+        if (!res.ok) {
+          error = res.error;
+          break;
+        }
+        name = res.message ?? '';
+        saved.push(label);
+      }
+      const done = `✓ saved as ${name}, ${saved.join(' and ')} layout`;
+      status.textContent = !error ? done : saved.length ? `${done} only: ${error}` : `✗ ${error}`;
+      if (error) failed.push(line);
+    }
+  } finally {
+    button.disabled = false;
+    box.value = failed.join('\n'); // ready to try again
+    if (!editing) await renderServices();
+  }
 }
 
 async function renderFalsePositives(): Promise<void> {
@@ -174,7 +207,10 @@ async function exportData(): Promise<void> {
 async function importData(file: File): Promise<void> {
   const data = JSON.parse(await file.text());
   if (data?.format !== 'espresso-backup/1') throw new Error('Not an Espresso backup file.');
-  if (Array.isArray(data.services)) await saveServices(data.services);
+  if (Array.isArray(data.services)) {
+    const imported = data.services;
+    await editServices((all) => void all.splice(0, all.length, ...imported));
+  }
   if (data.settings && typeof data.settings === 'object') {
     const settings = { ...data.settings };
     if (typeof settings.listsBaseUrl !== 'string' || !settings.listsBaseUrl.startsWith('https://')) delete settings.listsBaseUrl;
@@ -193,9 +229,15 @@ async function main(): Promise<void> {
     const res = await send({ type: 'update-lists' });
     $('settings-status').textContent = res.ok ? (res.message ?? 'Done.') : `Error: ${res.error}`;
   });
-  $('add-login').addEventListener('click', () => {
-    addLogin().catch((e) => ($('add-status').textContent = `Error: ${e instanceof Error ? e.message : String(e)}`));
+  $('learn').addEventListener('click', () => {
+    learnLogins().catch((e) => $('learn-log').replaceChildren(el('li', { textContent: `Error: ${e instanceof Error ? e.message : String(e)}` })));
   });
+  // The popup opens this page with the address of the current tab.
+  const proposed = new URLSearchParams(location.hash.slice(1)).get('login');
+  if (proposed) {
+    ($('new-urls') as HTMLTextAreaElement).value = proposed;
+    $('add').scrollIntoView();
+  }
   // A login page visited in another tab may have added a reference.
   chrome.storage.onChanged.addListener((changes) => {
     if (changes.services && !editing) renderServices();

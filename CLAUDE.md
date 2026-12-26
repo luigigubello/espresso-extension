@@ -31,7 +31,7 @@ content script ──page-signals──▶ background ──▶ evaluate() ─�
 ```
 
 - `src/content/`: reads the DOM (`collect.ts`) and shows the banner (`banner.ts`). Top frame only.
-- `src/background/`: `analysis.ts` orchestrates, publishing a local verdict first (`pending: true`) and a second one after the lookups; `navigation.ts` records redirects and headers; `domain.ts` combines `rdap.ts` and `ct.ts`; `lists.ts` manages the downloaded lists; `screenshot.ts` captures and compares.
+- `src/background/`: `analysis.ts` orchestrates, publishing a local verdict first (`pending: true`) and a second one after the lookups; `navigation.ts` records redirects and headers; `domain.ts` combines `rdap.ts` and `ct.ts`; `lists.ts` manages the downloaded lists; `screenshot.ts` captures and compares; `learn.ts` saves how real logins look (on request, in windows of two sizes, or by itself when the user signs in).
 - `src/shared/`: pure logic and types. `scoring.ts` turns signals into findings with a weight, and their sum into a level.
 - `src/ui/` + `static/ui/`: popup, settings, onboarding, false-positive confirmation. `mode.ts` is the mode choice shared by welcome page, popup and settings.
 - `scripts/build.mjs`: generates **both manifests**; there is no `manifest.json` in the source.
@@ -51,6 +51,7 @@ Security (every page is hostile)
 - The banner stays in a closed shadow root, ignores untrusted events and re-attaches itself when removed.
 - Only extension pages can change state: privileged messages check `fromExtensionPage(sender)` in `background/index.ts`. A click on the banner may open the confirmation page but must never mark a false positive by itself.
 - False positives are stored per full hostname. Trusting `foo.pages.dev` must not trust `pages.dev`.
+- `learn.ts` must keep refusing pages with a suspicious verdict, and the extension never types credentials to reach the password step.
 - Never add the current site to the login hosts of an existing service by default: the user has to type it.
 - `legitDomains` contains only hosts where credentials are really typed. Never add a domain where users can publish content (`office.com`, `sharepoint.com`, `live.com`).
 - No remote code: no `eval`, no CDN scripts, no relaxed CSP. The stores reject it.
@@ -59,7 +60,7 @@ Detection
 - The first verdict never waits for the network, and `fetchWithTimeout()` reads the body inside its timeout: the site being analysed decides how long its answers take.
 - The feed never lists a popular host as a whole, only the page (`src/shared/feed.ts`): one phishing form must not flag all of `docs.google.com`.
 - Visual matching compares the area around the login field, never the whole window: most of a phone screen is blank, and blank areas made every login look alike. Test any change to `fingerprint.ts` on phone and desktop sizes, with unrelated logins too.
-- Every built-in service needs references for both the desktop and the phone layout in `data/builtin-references.json`. To create one, save the real page from the popup at each window size and copy `print` from the exported backup.
+- Every built-in service needs references for both the desktop and the phone layout in `data/builtin-references.json`. To create them, use **Open and learn** in the settings and copy `print` from the exported backup.
 - Missing data is not suspicious. A TLD without RDAP or a lookup that fails adds no points.
 - The age of a domain under a shared platform (private section of the Public Suffix List) means nothing: do not look it up.
 - Every new signal needs a finding with a stable `id`, a message a non-technical user understands, and tests for both a page that triggers it and one that does not.
@@ -74,7 +75,7 @@ GitHub Actions
 - Node runs the TypeScript tests directly by stripping types: import with the `.ts` extension, use `import type` for types, no enums, namespaces or constructor parameter properties.
 - As few dependencies as possible, all of them for development only. Nothing from npm ships in the extension.
 - Use the promise-based `chrome.*` API; it works in Firefox too. Check Firefox for Android support on MDN before using a new API.
-- The background is a service worker on Chrome and an event page on Firefox, and both get stopped when idle. Module variables are only caches; state goes in `chrome.storage`, through `src/shared/storage.ts`.
+- The background is a service worker on Chrome and an event page on Firefox, and both get stopped when idle. Module variables are only caches; state goes in `chrome.storage`, through `src/shared/storage.ts`. Change the services only with `editServices()`, which holds a lock shared with the extension pages.
 
 ## Testing
 

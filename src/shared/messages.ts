@@ -14,6 +14,8 @@ export type Request =
       serviceName: string;
       legitDomains: string[];
     }
+  /** Opens the page, as wide as a phone or a computer, and saves how its login looks. */
+  | { type: 'learn-login'; url: string; phone: boolean }
   | { type: 'update-lists' };
 
 export type Response =
@@ -30,6 +32,10 @@ export interface FieldLocation {
   width: number;
   height: number;
   viewport: { width: number; height: number };
+  /** The page asks only for the password here (second step of a two-step login). */
+  passwordStep: boolean;
+  /** Something else is in front of the field, e.g. a cookie notice. */
+  covered: boolean;
 }
 
 export function send(req: Request): Promise<Response> {

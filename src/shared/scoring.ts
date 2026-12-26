@@ -122,13 +122,16 @@ export function evaluate(input: AnalysisInput): Verdict {
       add('page.phrases', 'low', 5 + 5 * Math.min(phrases.length, 3), `Typical lure text: "${phrases[0]}".`);
     }
     if (!legit.length && loginLike) {
+      let mentioned = false;
       for (const s of input.services) {
         const assets = page.resourceHosts.filter((h) => matchesAny(h, s.assetHosts));
         if (assets.length) {
           add(`brand.assets.${s.id}`, 'high', 35, `Loads ${s.name} login assets (${assets[0]}) on a non-${s.name} domain.`);
         }
         const kw = findKeywords(`${page.title} ${page.text}`, s.brandKeywords);
-        if (kw.length) add(`brand.text.${s.id}`, 'medium', 15, `Mentions ${s.name} next to a login form.`);
+        // Only once: "Continue with Google, Apple, Facebook" is on many honest pages.
+        if (kw.length && !mentioned) add(`brand.text.${s.id}`, 'medium', 15, `Mentions ${s.name} next to a login form.`);
+        mentioned ||= kw.length > 0;
       }
     }
   }

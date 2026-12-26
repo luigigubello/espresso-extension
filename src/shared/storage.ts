@@ -38,13 +38,18 @@ export async function saveServices(services: ProtectedService[]): Promise<void> 
   await local().set({ services });
 }
 
-/** Changes one service without overwriting what was saved meanwhile (e.g. a new reference). */
-export async function updateService(id: string, change: (s: ProtectedService) => void): Promise<void> {
-  const services = await getServices();
-  const service = services.find((s) => s.id === id);
-  if (!service) return;
-  change(service);
-  await saveServices(services);
+/**
+ * Reads, changes and saves the services under a lock shared by the background
+ * and the extension pages: a page being learned and an open settings tab must
+ * not overwrite each other. Nothing is saved if `change` throws.
+ */
+export function editServices<T>(change: (services: ProtectedService[]) => T): Promise<T> {
+  return navigator.locks.request('services', async () => {
+    const services = await getServices();
+    const result = change(services);
+    await saveServices(services);
+    return result;
+  }) as Promise<T>;
 }
 
 /** False positives are stored per full hostname, never per registrable domain. */

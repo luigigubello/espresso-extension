@@ -181,3 +181,13 @@ test('the suffix of a shared platform does not count as an imitation', () => {
   assert.equal(run('someone.github.io'), false);
   assert.equal(run('github-login.github.io'), true);
 });
+
+test('the names on social login buttons do not add up', () => {
+  const service = (name: string) => ({ ...structuredClone(DEFAULT_SERVICES[0]!), id: name, name, legitDomains: [`${name}.invalid`], brandKeywords: [name], assetHosts: [] });
+  const run = (text: string) =>
+    evaluate(input({ page: signals({ hasPasswordField: true, text }), services: ['google', 'apple', 'facebook'].map(service) }));
+  const v = run('continue with google continue with apple continue with facebook');
+  assert.equal(v.findings.filter((f) => f.id.startsWith('brand.text.')).length, 1);
+  assert.equal(v.level, 'unknown');
+  assert.ok(!run('welcome').findings.some((f) => f.id.startsWith('brand.text.')));
+});

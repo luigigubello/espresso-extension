@@ -56,6 +56,7 @@ before(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'espresso-')), {
+    viewport: null, // real window sizes: the extension opens a narrow window to see the phone layout
     channel: 'chromium', // full Chromium in new headless mode, which supports extensions
     // Chromium's own sandbox needs privileges that the container does not have.
     args: ['--no-sandbox', `--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`, '--host-resolver-rules=MAP *.test 127.0.0.1'],
@@ -70,7 +71,7 @@ after(async () => {
 });
 
 async function until<T>(what: string, probe: () => Promise<T | null | undefined | false>): Promise<T> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
     const value = await probe();
     if (value) return value;
@@ -364,36 +365,79 @@ test('the page cannot clear the badge by changing its address', async () => {
   await page.close();
 });
 
-test('a login page added from the settings is learned on the first visit', async () => {
+test('login pages added from the settings are learned for computer and phone, then the password step', async () => {
   await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));
   const port = new URL(base).port;
-  const services = () =>
-    worker.evaluate(async () => (await chrome.storage.local.get('services')).services as Array<{ id: string; name: string; legitDomains: string[]; references: unknown[] }>);
+  // The same page, which then asks for the password in place of the e-mail.
+  files.set(
+    '/two-steps.html',
+    readFileSync(new URL('brand.html', FIXTURES), 'utf8').replace(
+      '</main>',
+      `</main><script>
+        document.querySelector('button').onclick = () => {
+          document.querySelector('main').style.background = '#123a5a';
+          document.querySelector('input').type = 'password';
+          document.querySelector('p').remove();
+        };
+      </script>`,
+    ),
+  );
+  interface Saved { id: string; name: string; legitDomains: string[]; references: Array<{ viewport: { width: number }; passwordStep?: boolean }> }
+  const services = () => worker.evaluate(async () => (await chrome.storage.local.get('services')).services as Saved[]);
   // Forget the same login saved by an earlier test.
-  await worker.evaluate((kept) => chrome.storage.local.set({ services: kept }), (await services()).filter((s) => s.id === 'microsoft'));
+  await worker.evaluate((kept) => chrome.storage.local.set({ services: kept }), (await services()).filter((s) => s.id === 'microsoft') as never);
 
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
-  await options.fill('#new-name', 'Tea Bank');
-  await options.fill('#new-url', `http://login.teabank.test:${port}/brand.html`);
-  const [login] = await Promise.all([context.waitForEvent('page'), options.click('#add-login')]);
-  const added = await until('reference', async () => (await services()).find((s) => s.name === 'Tea Bank' && s.references.length));
-  assert.deepEqual(added.legitDomains, ['login.teabank.test']);
+  const bad = `http://kit.test:${port}/login.html`;
+  await options.fill('#new-urls', [`http://login.teabank.test:${port}/two-steps.html`, bad, 'not an address'].join('\n'));
+  const pagesBefore = context.pages().length;
+  await options.click('#learn');
+  await until('end of the list', async () => (await options.inputValue('#new-urls')).includes('kit.test') && options.isEnabled('#learn'));
+  const log = await options.locator('#learn-log li').allInnerTexts();
+  assert.match(log[0]!, /✓ saved as Teabank \(login\.teabank\.test\), computer and phone layout$/);
+  assert.match(log[1]!, /✗ .*suspicious/);
+  assert.match(log[2]!, /✗/);
+  assert.equal(await options.inputValue('#new-urls'), `${bad}\nnot an address`);
+  assert.equal(context.pages().length, pagesBefore, 'the windows must close by themselves');
+
+  const all = await services();
+  assert.deepEqual(all.map((s) => s.name), ['Microsoft', 'Teabank']);
+  const saved = all[1]!;
+  assert.deepEqual(saved.legitDomains, ['login.teabank.test']);
+  const widths = saved.references.map((r) => r.viewport.width);
+  // The screen of headless Chromium is 800 pixels wide, so the large window cannot be larger.
+  assert.ok(widths.some((w) => w >= 600) && widths.some((w) => w < 500), widths.join(', '));
+
+  // The user signs in as usual, and the second step is learned too.
+  const login = await context.newPage();
+  await login.goto(`http://login.teabank.test:${port}/two-steps.html`);
+  await verdictFor(`http://login.teabank.test:${port}/two-steps.html`);
+  await login.click('button');
+  await until('password step', async () => (await services())[1]!.references.some((r) => r.passwordStep));
   await login.close();
 
+  const copyUrl = `http://teabank-copy.test:${port}/two-steps.html`;
   const page = await context.newPage();
-  await page.goto(`http://teabank-copy.test:${port}/brand.html`);
-  const copy = await verdictFor(`http://teabank-copy.test:${port}/brand.html`);
-  assert.ok(copy.findings.some((f) => f.id === 'visual.match' && f.message.includes('Tea Bank')), JSON.stringify(copy.findings));
+  await page.goto(copyUrl);
+  const matched = (v: Verdict) => v.findings.some((f) => f.id === 'visual.match' && f.message.includes('Teabank'));
+  assert.ok(matched(await verdictFor(copyUrl)));
 
   // Saving the copy under the same service must not make it official.
   const save = await options.evaluate(async (serviceId) => {
     const [tab] = await chrome.tabs.query({ url: 'http://teabank-copy.test/*' });
     return chrome.runtime.sendMessage({ type: 'save-reference', tabId: tab!.id, serviceId, serviceName: '', legitDomains: ['login.teabank.test'] });
-  }, added.id);
+  }, saved.id);
   assert.equal(save.ok, false);
   assert.match(save.error, /teabank-copy\.test/);
-  assert.deepEqual((await services()).find((s) => s.name === 'Tea Bank')!.legitDomains, ['login.teabank.test']);
+  assert.deepEqual((await services())[1]!.legitDomains, ['login.teabank.test']);
+
+  // The settings can still edit it.
+  const card = options.locator('#services .card').nth(1);
+  await card.locator('input[type="text"]').first().fill('Tea Bank');
+  await card.getByRole('button', { name: 'Save', exact: true }).click();
+  await until('new name', async () => (await services())[1]!.name === 'Tea Bank');
+  assert.ok((await services())[1]!.references.length >= 3);
   await page.close();
   await options.close();
 });

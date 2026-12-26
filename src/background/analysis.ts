@@ -1,26 +1,22 @@
-import { hostnameOf, matchesAny } from '../shared/hostname.ts';
+import { hostnameOf } from '../shared/hostname.ts';
 import { analyzeScript } from '../shared/heuristics.ts';
 import type { TabMessage } from '../shared/messages.ts';
 import { evaluate, isLoginLike, legitServicesFor, type AnalysisInput, type VisualMatch } from '../shared/scoring.ts';
-import { addHosts, addService } from '../shared/services.ts';
 import {
   getFalsePositives,
   getNavigation,
   getServices,
   getSettings,
-  saveServices,
   setVerdict,
 } from '../shared/storage.ts';
-import type { PageSignals, ProtectedService, ScriptReport, Verdict, VisualReference } from '../shared/types.ts';
+import type { PageSignals, ScriptReport, Verdict } from '../shared/types.ts';
 import { domainInfo } from './domain.ts';
+import { enroll } from './learn.ts';
 import { isAllowlisted, isInPhishingFeed, suffixInfo } from './lists.ts';
 import { fetchText } from './net.ts';
-import { bestVisualMatch, captureLogin, newReference, serviceSimilarity, type CaptureResult } from './screenshot.ts';
+import { bestVisualMatch, captureLogin } from './screenshot.ts';
 
 const MAX_EXTERNAL_SCRIPTS = 6;
-const MAX_REFERENCES_PER_SERVICE = 8;
-/** A new screenshot this close to an existing reference adds nothing. */
-const ALREADY_KNOWN = 0.97;
 const queue = new Map<number, Promise<unknown>>();
 /** Most recent analysis of each tab: older ones must not overwrite its result. */
 const latest = new Map<number, symbol>();
@@ -87,7 +83,7 @@ async function analyzeLocally(tabId: number, signals: PageSignals): Promise<Anal
   let visual: VisualMatch | null = null;
   if (settings.visualMatching && isLoginLike(signals) && (!legit.length || settings.autoEnrollReferences)) {
     const capture = await captureLogin(tabId);
-    if (capture && legit.length) await enroll(capture, url, legit, services);
+    if (capture && legit.length) await enroll(capture, url, legit);
     else if (capture) visual = bestVisualMatch(capture.print, services, settings.visualThreshold);
   }
 
@@ -145,50 +141,6 @@ async function analyzeExternalScripts(urls: string[]): Promise<ScriptReport[]> {
     }),
   );
   return reports.filter((r) => r !== null);
-}
-
-/** Learns how the real login page looks on this device. */
-async function enroll(
-  capture: CaptureResult,
-  url: string,
-  legit: ProtectedService[],
-  services: ProtectedService[],
-): Promise<void> {
-  const missing = legit.filter((s) => serviceSimilarity(capture.print, s) < ALREADY_KNOWN);
-  if (!missing.length) return;
-  for (const s of missing) addReference(s, newReference(capture, url));
-  await saveServices(services);
-}
-
-function addReference(service: ProtectedService, ref: VisualReference): void {
-  service.references = [...service.references, ref].slice(-MAX_REFERENCES_PER_SERVICE);
-}
-
-export async function saveReferenceFromTab(
-  tabId: number,
-  serviceId: string | null,
-  serviceName: string,
-  legitDomains: string[],
-): Promise<string> {
-  const tab = await chrome.tabs.get(tabId);
-  const url = tab.url ?? '';
-  const host = hostnameOf(url);
-  if (!host) throw new Error('This page cannot be saved as a reference.');
-  const capture = await captureLogin(tabId);
-  if (!capture) throw new Error('No visible login field on this page, or the screenshot failed.');
-
-  const services = await getServices();
-  const existing = serviceId ? services.find((s) => s.id === serviceId) : undefined;
-  const svc = existing ?? addService(services, serviceName, legitDomains);
-  if (existing) addHosts(existing, legitDomains);
-  if (!svc.legitDomains.length) addHosts(svc, [host]);
-  // Otherwise the page just saved would be reported as an imitation of itself.
-  if (!matchesAny(host, svc.legitDomains)) {
-    throw new Error(`${host} is not among the login hosts of ${svc.name}. Add it only if this is really its official login page.`);
-  }
-  addReference(svc, newReference(capture, url));
-  await saveServices(services);
-  return `Saved a reference for ${svc.name} (${svc.references.length} in total).`;
 }
 
 export async function updateBadge(tabId: number, verdict: Verdict | null): Promise<void> {

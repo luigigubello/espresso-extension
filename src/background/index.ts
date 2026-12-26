@@ -3,7 +3,8 @@
 import { hostnameOf } from '../shared/hostname.ts';
 import type { Request, Response } from '../shared/messages.ts';
 import { addFalsePositive, clearTab, clearVerdict, getServices, getVerdict } from '../shared/storage.ts';
-import { analyzeTab, saveReferenceFromTab, updateBadge } from './analysis.ts';
+import { analyzeTab, updateBadge } from './analysis.ts';
+import { learnLogin, saveReferenceFromTab } from './learn.ts';
 import { updateLists } from './lists.ts';
 import { registerNavigationListeners } from './navigation.ts';
 
@@ -75,6 +76,10 @@ async function handle(req: Request, sender: chrome.runtime.MessageSender): Promi
     case 'save-reference': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
       return { ok: true, message: await saveReferenceFromTab(req.tabId, req.serviceId, req.serviceName, req.legitDomains) };
+    }
+    case 'learn-login': {
+      if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
+      return { ok: true, message: await learnLogin(req.url, req.phone) };
     }
     case 'update-lists': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };

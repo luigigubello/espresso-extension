@@ -7,7 +7,14 @@ import type { ProtectedService } from './types.ts';
 export function parseLoginUrl(text: string): string | null {
   const t = text.trim();
   const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `https://${t}`;
-  return t && hostnameOf(url) ? new URL(url).href : null;
+  // Chromium takes "two words" as a hostname, with the space escaped.
+  return /^([a-z0-9._-]+|\[[0-9a-f:.]+\])$/.test(hostnameOf(url) ?? '') ? new URL(url).href : null;
+}
+
+/** "google.com" and "com" give "Google". The user can rename the service later. */
+export function serviceNameFor(registrableDomain: string, publicSuffix: string): string {
+  const name = registrableDomain.endsWith(`.${publicSuffix}`) ? registrableDomain.slice(0, -publicSuffix.length - 1) : registrableDomain;
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 /**
@@ -23,7 +30,8 @@ export function addService(services: ProtectedService[], serviceName: string, ho
       id: crypto.randomUUID(),
       name,
       legitDomains: [],
-      brandKeywords: [name.toLowerCase()],
+      // A very short name ("x") would be found in any text.
+      brandKeywords: name.length >= 4 ? [name.toLowerCase()] : [],
       assetHosts: [],
       references: [],
       builtin: false,

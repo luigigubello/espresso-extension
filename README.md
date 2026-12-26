@@ -37,7 +37,10 @@ Each finding adds (or removes) points; the totals for "suspicious" and "probably
 The extension takes a screenshot, finds the login field and looks at an area of 360x420 CSS pixels around it: logo, title, field, links, button. It does not compare whole windows, because a login card looks the same around its field on a large monitor and on a phone, while everything else changes. The area becomes a coarse 36x42 grid of colour differences from the background (`src/shared/fingerprint.ts`), and the image is discarded. If the grid is close enough to a reference and the site is not one of the service's own hosts, the page is flagged.
 
 - **Microsoft** is protected from the start, with built-in references for the desktop and phone layouts of `login.microsoftonline.com` and `login.live.com` (`data/builtin-references.json`, one fingerprint per layout).
-- **Any other service** (your bank, your company): paste the address of its real login page in the settings, under *Add a login page*. The page opens and the extension saves how it looks. Or, while you are on the real page, press **Save screenshot** in the popup. The desktop reference often matches the phone layout too. To be sure, import the backup on the phone (Settings, Backup) and open the real login page there once: the extension adds the phone layout by itself.
+- **Any other service** (your bank, your company): paste the addresses of the real login pages in the settings, one per line, and press **Open and learn**. Each page opens in a small window twice, as wide as a computer and as a phone, and closes by itself. You must be signed out. On Android the page opens in a tab, with the phone layout only. The popup proposes the page you are on, or saves only what is on screen.
+- **Logins in two steps** (e-mail first, then password): the first page is learned as above. The password page is learned the next time you sign in, because the extension never types anything for you.
+- The narrow window gives the phone layout of responsive sites. A site that looks at the browser name instead may send phones another page: import the backup on the phone (Settings, Backup) and open the login there once.
+- A page that looks suspicious is not learned from a pasted address, because the address may come from a phishing message.
 - When you visit a real login page that looks different from the saved ones (a new design, another language, the password step), a reference is added automatically.
 
 ### Warning banner and false positives
@@ -63,6 +66,8 @@ Requests in enhanced mode:
 - For unknown login pages only, the registrable domain is sent to the RDAP server of its TLD and, if needed, to crt.sh or Cert Spotter. Results are cached for 7 days.
 - The external scripts of login pages are downloaded again from their own hosts, without cookies or referrer.
 - Once a day, static lists are downloaded from this repository (`lists` branch, see below). This reveals nothing about the sites you visit.
+
+In both modes, **Open and learn** opens the addresses you pasted as ordinary pages, like typing them in the address bar.
 
 Local only mode is enforced in one place, `src/background/net.ts`, and an end-to-end test checks that no request is attempted. It is weaker against new sites that do not imitate a saved login, and may warn a little more often on legitimate sites, because it knows fewer popular domains.
 

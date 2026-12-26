@@ -45,14 +45,13 @@
   <section class="card">
     <h2>Protected services</h2>
     <p class="muted">Each service has the hosts where its login is legitimate and the screenshots used for comparison.</p>
-    <h3>Add a login page</h3>
-    <p class="muted">Your bank, your company, any site you want to protect. Paste the address of its real login page, from a bookmark or typed by hand, never from a link in a message. You can also use the toolbar popup while you are on that page.</p>
-    <label for="new-name">Name</label>
-    <input type="text" id="new-name" maxlength="60" placeholder="e.g. Poste Italiane">
-    <label for="new-url">Address of the login page</label>
-    <input type="text" id="new-url" inputmode="url" placeholder="https://">
-    <div class="row"><button id="add-login">Add and open the page</button></div>
-    <div id="add-status" class="status"></div>
+    <h3 id="add">Add login pages</h3>
+    <p class="muted">Your bank, your company, any site you want to protect. Paste the addresses of the real login pages, one per line, from your bookmarks or typed by hand, never from a link in a message. Each page opens in a small window twice, as wide as a computer and as a phone, and closes by itself. If a cookie notice covers the form, close it.</p>
+    <p class="muted">You must be signed out of those sites. If a site asks for the password on a second page, Espresso learns that page the next time you sign in.</p>
+    <label for="new-urls">Addresses of the login pages (one per line)</label>
+    <textarea id="new-urls" inputmode="url" spellcheck="false" placeholder="https://"></textarea>
+    <div class="row"><button id="learn">Open and learn</button></div>
+    <ul id="learn-log"></ul>
     <h3>Your services</h3>
     <div id="services"></div>
   </section>

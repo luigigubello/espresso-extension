@@ -53,7 +53,10 @@ export function locateLoginField(): FieldLocation | null {
   const x = r.left - (zoomed ? vv.offsetLeft : 0);
   const y = r.top - (zoomed ? vv.offsetTop : 0);
   if (x < 0 || y < 0 || x >= viewport.width || y + r.height > viewport.height) return null;
-  return { x, y, width: r.width, height: r.height, viewport };
+  const front = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  // Labels and icons of the form itself are often drawn over the field.
+  const form = field.form ?? field.parentElement?.parentElement ?? field;
+  return { x, y, width: r.width, height: r.height, viewport, passwordStep: field === password, covered: !!front && !form.contains(front) };
 }
 
 export function detectLogin(): { hasPasswordField: boolean; hasLoginForm: boolean } {

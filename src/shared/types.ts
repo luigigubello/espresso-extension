@@ -71,6 +71,8 @@ export interface VisualReference {
   sourceUrl: string;
   /** Window size in CSS pixels when it was taken. */
   viewport: { width: number; height: number };
+  /** The page asked only for the password. Missing in older references. */
+  passwordStep?: boolean;
 }
 
 export interface ProtectedService {

@@ -53,6 +53,12 @@ async function main(): Promise<void> {
   select.value = services.find((s) => matchesAny(host, s.legitDomains))?.id ?? '';
   sync();
 
+  ($('learn') as HTMLButtonElement).disabled = !host;
+  $('learn').addEventListener('click', async () => {
+    await chrome.tabs.create({ url: chrome.runtime.getURL(`ui/options.html#${new URLSearchParams({ login: tab?.url ?? '' })}`) });
+    window.close();
+  });
+
   $('save').addEventListener('click', async () => {
     const status = $('save-status');
     status.textContent = 'Capturing…';

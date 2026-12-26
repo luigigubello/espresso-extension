@@ -14,6 +14,23 @@ let lastCapture = 0;
 export interface CaptureResult {
   print: Int8Array;
   viewport: { width: number; height: number };
+  passwordStep: boolean;
+}
+
+/** Where the login field is now. The page hides our banner, if any, until it gets 'located'. */
+async function askLocation(tabId: number): Promise<FieldLocation | null> {
+  return (await chrome.tabs.sendMessage(tabId, { type: 'locate' } satisfies TabMessage)) as FieldLocation | null;
+}
+
+function showBannerAgain(tabId: number): void {
+  chrome.tabs.sendMessage(tabId, { type: 'located' } satisfies TabMessage).catch(() => {});
+}
+
+/** Like captureLogin(), without the screenshot. */
+export async function locateLogin(tabId: number): Promise<FieldLocation | null> {
+  const location = await askLocation(tabId).catch(() => null);
+  showBannerAgain(tabId);
+  return location;
 }
 
 export async function captureLogin(tabId: number): Promise<CaptureResult | null> {
@@ -28,14 +45,13 @@ export async function captureLogin(tabId: number): Promise<CaptureResult | null>
   let dataUrl: string;
   let location: FieldLocation | null;
   try {
-    // The page hides our banner, if any, and says where the field is right now.
-    location = (await chrome.tabs.sendMessage(tabId, { type: 'locate' } satisfies TabMessage)) as FieldLocation | null;
+    location = await askLocation(tabId);
     if (!location) return null;
     dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
   } catch {
     return null; // e.g. missing permission, or the user switched tab
   } finally {
-    chrome.tabs.sendMessage(tabId, { type: 'located' } satisfies TabMessage).catch(() => {});
+    showBannerAgain(tabId);
   }
   // Re-check: the user may have switched tab while we waited.
   const after = await chrome.tabs.get(tabId);
@@ -59,7 +75,11 @@ export async function captureLogin(tabId: number): Promise<CaptureResult | null>
     (location.viewport.width * bitmap.height * scale) / bitmap.width,
   );
   bitmap.close();
-  return { print: fingerprint(ctx.getImageData(0, 0, IMAGE_W, IMAGE_H).data), viewport: location.viewport };
+  return {
+    print: fingerprint(ctx.getImageData(0, 0, IMAGE_W, IMAGE_H).data),
+    viewport: location.viewport,
+    passwordStep: location.passwordStep,
+  };
 }
 
 export function newReference(capture: CaptureResult, url: string): VisualReference {
@@ -70,6 +90,7 @@ export function newReference(capture: CaptureResult, url: string): VisualReferen
     capturedAt: Date.now(),
     sourceUrl: origin + pathname,
     viewport: capture.viewport,
+    passwordStep: capture.passwordStep,
   };
 }
 
