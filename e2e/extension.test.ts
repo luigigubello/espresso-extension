@@ -391,3 +391,23 @@ test('the simple popup gives advice, the advanced one the score', async () => {
   assert.match(await popup.innerText('#verdict'), /aadcdn/);
   await popup.close();
 });
+
+test('the policy of our pages blocks code, images and styles from elsewhere', async () => {
+  const options = await context.newPage();
+  await options.goto(new URL('/ui/options.html', worker.url()).href);
+  const blocked = await options.evaluate(async (base) => {
+    const found: string[] = [];
+    document.addEventListener('securitypolicyviolation', (e) => found.push(e.effectiveDirective));
+    const add = (tag: string, props: object) => document.body.append(Object.assign(document.createElement(tag), props));
+    add('img', { src: `${base}/x.png` });
+    add('script', { src: `${base}/same.js` });
+    add('script', { textContent: 'document.title = "hacked"' });
+    add('style', { textContent: 'body { display: none }' });
+    add('iframe', { src: `${base}/plain.html` });
+    await new Promise((r) => setTimeout(r, 500));
+    return [...new Set(found)].sort();
+  }, base);
+  assert.deepEqual(blocked, ['frame-src', 'img-src', 'script-src-elem', 'style-src-elem']);
+  assert.notEqual(await options.title(), 'hacked');
+  await options.close();
+});

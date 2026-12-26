@@ -57,7 +57,7 @@ Security (every page is hostile)
 - `learn.ts` must keep refusing pages with a suspicious verdict, and the extension never types credentials to reach the password step.
 - Never add the current site to the login hosts of an existing service by default: the user has to type it.
 - `legitDomains` contains only hosts where credentials are really typed. Never add a domain where users can publish content (`office.com`, `sharepoint.com`, `live.com`).
-- No remote code: no `eval`, no CDN scripts, no relaxed CSP. The stores reject it.
+- No remote code: no `eval`, no CDN scripts, no relaxed CSP (`scripts/build.mjs`: everything from `'self'`, only `connect-src` is open). The stores reject it.
 
 Detection
 - The first verdict never waits for the network, and `fetchWithTimeout()` reads the body inside its timeout: the site being analysed decides how long its answers take.
