@@ -1,4 +1,3 @@
-import { compareHashSets } from '../shared/dhash.ts';
 import { hostnameOf } from '../shared/hostname.ts';
 import { analyzeScript } from '../shared/heuristics.ts';
 import type { TabMessage } from '../shared/messages.ts';
@@ -11,14 +10,16 @@ import {
   saveServices,
   setVerdict,
 } from '../shared/storage.ts';
-import type { PageSignals, ProtectedService, ScriptReport, Verdict } from '../shared/types.ts';
+import type { PageSignals, ProtectedService, ScriptReport, Verdict, VisualReference } from '../shared/types.ts';
 import { domainInfo } from './domain.ts';
 import { isAllowlisted, isInPhishingFeed, suffixInfo } from './lists.ts';
 import { fetchText } from './net.ts';
-import { bestVisualMatch, captureTabHashes } from './screenshot.ts';
+import { bestVisualMatch, captureLogin, newReference, serviceSimilarity, type CaptureResult } from './screenshot.ts';
 
 const MAX_EXTERNAL_SCRIPTS = 6;
 const MAX_REFERENCES_PER_SERVICE = 8;
+/** A new screenshot this close to an existing reference adds nothing. */
+const ALREADY_KNOWN = 0.97;
 const running = new Map<number, Promise<Verdict>>();
 const scriptCache = new Map<string, ScriptReport>();
 
@@ -72,6 +73,14 @@ async function doAnalyze(tabId: number, signals: PageSignals): Promise<Verdict> 
     isInPhishingFeed(hostname),
   ]);
 
+  // First, because the user may scroll or type during the slower lookups.
+  let visual: VisualMatch | null = null;
+  if (settings.visualMatching && loginLike && (!legit.length || settings.autoEnrollReferences)) {
+    const capture = await captureLogin(tabId);
+    if (capture && legit.length) await enroll(capture, url, legit, services);
+    else if (capture) visual = bestVisualMatch(capture.print, services, settings.visualThreshold);
+  }
+
   // External lookups only for login-like pages that are neither official nor popular.
   const allowNetwork = loginLike && !legit.length && !inAllowlist;
   const domain = await domainInfo(hostname, settings, allowNetwork);
@@ -81,16 +90,6 @@ async function doAnalyze(tabId: number, signals: PageSignals): Promise<Verdict> 
   if (!settings.localOnly && settings.fetchExternalScripts && loginLike && !legit.length) {
     const cached = new Set(signals.cachedScripts.map((s) => s.url));
     scripts.push(...(await analyzeExternalScripts(signals.externalScriptUrls.filter((u) => !cached.has(u)))));
-  }
-
-  let visual: VisualMatch | null = null;
-  if (settings.visualMatching && loginLike) {
-    if (legit.length) {
-      if (settings.autoEnrollReferences) await maybeEnroll(tabId, url, legit, services);
-    } else if (services.some((s) => s.references.length)) {
-      const capture = await captureTabHashes(tabId);
-      if (capture) visual = bestVisualMatch(capture.hashes, services, settings.visualThreshold);
-    }
   }
 
   const verdict = evaluate({
@@ -117,31 +116,21 @@ async function doAnalyze(tabId: number, signals: PageSignals): Promise<Verdict> 
   return verdict;
 }
 
-/** Stores a reference screenshot when the user is on the real login page. */
-async function maybeEnroll(
-  tabId: number,
+/** Learns how the real login page looks on this device. */
+async function enroll(
+  capture: CaptureResult,
   url: string,
   legit: ProtectedService[],
   services: ProtectedService[],
 ): Promise<void> {
-  const capture = await captureTabHashes(tabId);
-  if (!capture) return;
-  let changed = false;
-  for (const s of legit) {
-    const svc = services.find((x) => x.id === s.id)!;
-    if (svc.references.some((r) => compareHashSets(r.hashes, capture.hashes) > 0.97)) continue;
-    svc.references.push({
-      id: crypto.randomUUID(),
-      hashes: capture.hashes,
-      capturedAt: Date.now(),
-      sourceUrl: new URL(url).origin + new URL(url).pathname,
-      viewport: capture.viewport,
-    });
-    // Keep the most recent references.
-    svc.references = svc.references.slice(-MAX_REFERENCES_PER_SERVICE);
-    changed = true;
-  }
-  if (changed) await saveServices(services);
+  const missing = legit.filter((s) => serviceSimilarity(capture.print, s) < ALREADY_KNOWN);
+  if (!missing.length) return;
+  for (const s of missing) addReference(s, newReference(capture, url));
+  await saveServices(services);
+}
+
+function addReference(service: ProtectedService, ref: VisualReference): void {
+  service.references = [...service.references, ref].slice(-MAX_REFERENCES_PER_SERVICE);
 }
 
 export async function saveReferenceFromTab(
@@ -154,8 +143,8 @@ export async function saveReferenceFromTab(
   const url = tab.url ?? '';
   const host = hostnameOf(url);
   if (!host) throw new Error('This page cannot be saved as a reference.');
-  const capture = await captureTabHashes(tabId);
-  if (!capture) throw new Error('Could not take a screenshot of this tab.');
+  const capture = await captureLogin(tabId);
+  if (!capture) throw new Error('No visible login field on this page, or the screenshot failed.');
 
   const services = await getServices();
   let svc = serviceId ? services.find((s) => s.id === serviceId) : undefined;
@@ -176,14 +165,7 @@ export async function saveReferenceFromTab(
   const domains = new Set([...svc.legitDomains, ...legitDomains.map((d) => d.trim().toLowerCase()).filter(Boolean)]);
   if (!domains.size) domains.add(host);
   svc.legitDomains = [...domains];
-  svc.references.push({
-    id: crypto.randomUUID(),
-    hashes: capture.hashes,
-    capturedAt: Date.now(),
-    sourceUrl: new URL(url).origin + new URL(url).pathname,
-    viewport: capture.viewport,
-  });
-  svc.references = svc.references.slice(-MAX_REFERENCES_PER_SERVICE);
+  addReference(svc, newReference(capture, url));
   await saveServices(services);
   return `Saved a reference for ${svc.name} (${svc.references.length} in total).`;
 }

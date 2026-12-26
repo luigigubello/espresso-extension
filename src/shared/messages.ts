@@ -21,7 +21,16 @@ export type Response =
   | { ok: false; error: string };
 
 /** Messages sent from the background worker to a content script. */
-export type TabMessage = { type: 'verdict'; verdict: Verdict } | { type: 'collect' };
+export type TabMessage = { type: 'verdict'; verdict: Verdict } | { type: 'collect' } | { type: 'locate' } | { type: 'located' };
+
+/** Answer to 'locate': the login field, relative to the visible area, in CSS pixels. */
+export interface FieldLocation {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  viewport: { width: number; height: number };
+}
 
 export function send(req: Request): Promise<Response> {
   return chrome.runtime.sendMessage(req) as Promise<Response>;

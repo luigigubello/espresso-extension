@@ -26,13 +26,17 @@ The analysis starts on every page, but the expensive and network-bound checks on
 | JavaScript | Obfuscation (obfuscator.io identifiers, hex escapes, `eval`/`atob` chains, base64 blobs, anti-debugging) | `src/shared/heuristics.ts` |
 | JavaScript | Anti-bot checks (`navigator.webdriver`, Selenium/PhantomJS artifacts, plugins/mimeTypes) | `src/shared/heuristics.ts` |
 | JavaScript | Exfiltration to Telegram bots, Discord webhooks, form-to-mail services, IP geolocation | `src/shared/heuristics.ts` |
-| Visual | Screenshot similarity (dHash, full frame + centred crop) with saved login pages | `src/shared/dhash.ts`, `src/background/screenshot.ts` |
+| Visual | Similarity of the area around the login field with known login pages | `src/shared/fingerprint.ts`, `src/background/screenshot.ts` |
 
 Each finding adds (or removes) points; the totals for "suspicious" and "probably phishing" are configurable. The scoring is a pure function in `src/shared/scoring.ts` and is covered by tests.
 
 ### Visual references
 
-Microsoft is protected by default. The extension has no built-in screenshot: the first time you open the real Microsoft login page (one of the hosts in `src/shared/defaults.ts`), it saves a reference automatically. You can add any other service from the toolbar popup: open its real login page and press **Save screenshot**. Only the perceptual hashes are stored, never the images.
+The extension takes a screenshot, finds the login field and looks at an area of 360x420 CSS pixels around it: logo, title, field, links, button. It does not compare whole windows, because a login card looks the same around its field on a large monitor and on a phone, while everything else changes. The area becomes a coarse 36x42 grid of colour differences from the background (`src/shared/fingerprint.ts`), and the image is discarded. If the grid is close enough to a reference and the site is not one of the service's own hosts, the page is flagged.
+
+- **Microsoft** is protected from the start, with built-in references for the desktop and phone layouts of `login.microsoftonline.com` and `login.live.com` (`data/builtin-references.json`, one fingerprint per layout).
+- **Any other service**: open its real login page and press **Save screenshot** in the popup. The desktop reference often matches the phone layout too. To be sure, import the backup on the phone (Settings, Backup) and open the real login page there once: the extension adds the phone layout by itself.
+- When you visit a real login page that looks different from the saved ones (a new design, another language, the password step), a reference is added automatically.
 
 ### Warning banner and false positives
 
@@ -111,7 +115,7 @@ Notes:
 
 ## Known limitations and ideas
 
-- dHash is cheap but fragile to big layout changes. An embedding model (e.g. MobileNet via ONNX Runtime Web, which runs in WASM) would be more robust, at the cost of a few MB.
+- The visual check needs the login field on screen and a layout similar to the original. A clone with a different design is not recognised, and plain logins with the same button colour in the same place can look alike. An embedding model (e.g. MobileNet via ONNX Runtime Web, which runs in WASM) would be more robust, at the cost of a few MB.
 - Text rendered as images is not read (would need OCR).
 - AiTM reverse proxies serve the real Microsoft page: the visual match and the brand-assets check catch them, the content heuristics alone do not.
 - No WHOIS fallback for TLDs without RDAP (port 43 is not reachable from an extension).

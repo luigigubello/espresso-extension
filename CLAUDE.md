@@ -40,7 +40,7 @@ content script ──page-signals──▶ background ──▶ evaluate() ─�
 ## Rules that must keep holding
 
 Privacy
-- Page content, scripts, URLs and screenshots never leave the browser. References are stored as perceptual hashes, never as images.
+- Page content, scripts, URLs and screenshots never leave the browser. References are stored as coarse fingerprints, never as images.
 - The user chooses between two modes (`settings.localOnly`): enhanced, the default, and local only, in which the extension makes **no** network request.
 - Every request goes through `fetchWithTimeout()` in `background/net.ts`, which refuses in local only mode. Never call `fetch()` on a remote URL anywhere else. The one exception is `readCachedScripts()` in the content script: `only-if-cached` cannot reach the network.
 - In enhanced mode the only per-site lookups are RDAP and Certificate Transparency. They receive the registrable domain only, and run only for login-like pages that are neither official nor popular.
@@ -55,6 +55,8 @@ Security (every page is hostile)
 - No remote code: no `eval`, no CDN scripts, no relaxed CSP. The stores reject it.
 
 Detection
+- Visual matching compares the area around the login field, never the whole window: most of a phone screen is blank, and blank areas made every login look alike. Test any change to `fingerprint.ts` on phone and desktop sizes, with unrelated logins too.
+- Every built-in service needs references for both the desktop and the phone layout in `data/builtin-references.json`. To create one, save the real page from the popup at each window size and copy `print` from the exported backup.
 - Missing data is not suspicious. A TLD without RDAP or a lookup that fails adds no points.
 - The age of a domain under a shared platform (private section of the Public Suffix List) means nothing: do not look it up.
 - Every new signal needs a finding with a stable `id`, a message a non-technical user understands, and tests for both a page that triggers it and one that does not.
@@ -80,7 +82,7 @@ GitHub Actions
 ## Current state
 
 - Never run against the live RDAP, crt.sh and Cert Spotter servers, in a real Firefox, or on Android. Only their parsers, the linter and Chromium have been exercised.
-- `visualThreshold`, `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples.
+- `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. `visualThreshold` was chosen on screenshots of the real Microsoft logins (0.89 or more between layouts and languages) against GitHub, GitLab, Google and synthetic logins (0.77 at most).
 - `cloudflareChallenge` is recorded in `navigation.ts` but not used in the score yet.
-- To do: translations (`_locales`), a stronger visual model than dHash, signed list manifest.
+- To do: translations (`_locales`), built-in references for the Microsoft password step and dark theme, signed list manifest.
 - To decide before publishing: final name, Firefox add-on ID (`GECKO_ID` in `scripts/build.mjs`), OpenPhish terms of use, Firefox `data_collection_permissions`.

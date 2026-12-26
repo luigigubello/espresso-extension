@@ -63,10 +63,11 @@ export interface ScriptReport {
 
 export interface VisualReference {
   id: string;
-  /** Hex encoded perceptual hashes. */
-  hashes: string[];
+  /** Visual fingerprint, base64 (see fingerprint.ts). */
+  print: string;
   capturedAt: number;
   sourceUrl: string;
+  /** Window size in CSS pixels when it was taken. */
   viewport: { width: number; height: number };
 }
 

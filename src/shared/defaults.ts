@@ -8,7 +8,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fetchExternalScripts: true,
   visualMatching: true,
   autoEnrollReferences: true,
-  visualThreshold: 0.88,
+  visualThreshold: 0.82,
   suspiciousScore: 35,
   dangerousScore: 65,
   // Published by .github/workflows/lists.yml on the `lists` branch.

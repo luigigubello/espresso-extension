@@ -1,6 +1,7 @@
 // Collects page signals from the DOM. Runs in the content script.
 
 import { looksLikeTurnstile, normalizeText } from '../shared/heuristics.ts';
+import type { FieldLocation } from '../shared/messages.ts';
 import type { PageSignals } from '../shared/types.ts';
 
 const MAX_TEXT = 20_000;
@@ -27,19 +28,41 @@ function isVisible(el: Element): boolean {
   return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0.05;
 }
 
+function visibleIdentifiers(root: ParentNode): HTMLInputElement[] {
+  return [...root.querySelectorAll<HTMLInputElement>('input')].filter(
+    (i) =>
+      isVisible(i) &&
+      !['hidden', 'checkbox', 'radio', 'submit', 'button', 'search', 'password'].includes(i.type) &&
+      (i.type === 'email' ||
+        /username|email/.test(i.autocomplete) ||
+        IDENTIFIER_FIELD.test(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute('aria-label') ?? ''}`)),
+  );
+}
+
+/** Where the first field of the login form is now, or null if it is not on screen. */
+export function locateLoginField(): FieldLocation | null {
+  const password = [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')].find(isVisible);
+  // Next to a password, the e-mail field of a newsletter form does not count.
+  const field = visibleIdentifiers(password ? (password.form ?? document) : document)[0] ?? password;
+  if (!field) return null;
+  const r = field.getBoundingClientRect();
+  // With pinch zoom, the screenshot shows only the visual viewport.
+  const vv = window.visualViewport;
+  const zoomed = !!vv && vv.scale > 1.01;
+  const viewport = zoomed ? { width: vv.width, height: vv.height } : { width: innerWidth, height: innerHeight };
+  const x = r.left - (zoomed ? vv.offsetLeft : 0);
+  const y = r.top - (zoomed ? vv.offsetTop : 0);
+  if (x < 0 || y < 0 || x >= viewport.width || y + r.height > viewport.height) return null;
+  return { x, y, width: r.width, height: r.height, viewport };
+}
+
 export function detectLogin(): { hasPasswordField: boolean; hasLoginForm: boolean } {
   const passwords = [...document.querySelectorAll('input[type="password"]')];
   const hasPasswordField = passwords.some(isVisible);
   let hasLoginForm = hasPasswordField;
   if (!hasLoginForm) {
     // Two-step logins (Microsoft, Google...) ask for the e-mail first.
-    const ids = [...document.querySelectorAll<HTMLInputElement>('input')].filter(
-      (i) =>
-        isVisible(i) &&
-        (i.type === 'email' ||
-          /username|email/.test(i.autocomplete) ||
-          IDENTIFIER_FIELD.test(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute('aria-label') ?? ''}`)),
-    );
+    const ids = visibleIdentifiers(document);
     const buttons = [...document.querySelectorAll('button, input[type="submit"], [role="button"]')];
     hasLoginForm =
       ids.length > 0 &&

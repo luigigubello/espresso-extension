@@ -67,7 +67,7 @@ function serviceCard(svc: ProtectedService, all: ProtectedService[]): HTMLElemen
         'tr',
         {},
         el('td', {}, el('code', { textContent: r.sourceUrl })),
-        el('td', { className: 'muted', textContent: `${new Date(r.capturedAt).toLocaleString()} · ${r.viewport.width}×${r.viewport.height}` }),
+        el('td', { className: 'muted', textContent: `${new Date(r.capturedAt).toLocaleString()} · ${r.viewport.width < 600 ? 'phone layout' : 'desktop layout'}, ${Math.round(r.viewport.width)}×${Math.round(r.viewport.height)}` }),
         el('td', {}, del),
       ),
     );
@@ -95,12 +95,12 @@ function serviceCard(svc: ProtectedService, all: ProtectedService[]): HTMLElemen
     'div',
     { className: 'card' },
     el('strong', { textContent: svc.name }),
-    el('span', { className: 'muted', textContent: ` · ${svc.references.length} reference(s)` }),
+    el('span', { className: 'muted', textContent: ` · ${svc.references.length} reference(s) saved on this device${svc.builtin ? ', plus the built-in ones for desktop and phone' : ''}` }),
     el('label', { textContent: 'Legitimate login hosts (one per line)' }),
     domains,
     el('label', { textContent: 'Brand keywords (comma separated)' }),
     keywords,
-    svc.references.length ? refs : el('p', { className: 'muted', textContent: 'No references yet. Visit the official login page, or save one from the popup.' }),
+    svc.references.length ? refs : el('p', { className: 'muted', textContent: 'Nothing saved on this device yet. Visit the official login page, or save it from the popup.' }),
     row,
   );
 }

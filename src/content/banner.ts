@@ -108,6 +108,15 @@ function attach(): void {
   keeper.observe(document.documentElement, { childList: true });
 }
 
+/** Hides the banner while a screenshot is taken, without removing it. */
+export function setBannerVisible(visible: boolean): void {
+  host?.style.setProperty('visibility', visible ? 'visible' : 'hidden', 'important');
+}
+
+export function hasBanner(): boolean {
+  return !!host;
+}
+
 export function hideBanner(): void {
   keeper?.disconnect();
   keeper = null;

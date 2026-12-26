@@ -30,7 +30,7 @@ async function main(): Promise<void> {
   // --- Save reference ---------------------------------------------------------
   const select = $('service') as HTMLSelectElement;
   const services = await getServices();
-  for (const s of services) select.append(el('option', { textContent: `${s.name} (${s.references.length} refs)` }));
+  for (const s of services) select.append(el('option', { textContent: `${s.name} (${s.references.length} saved)` }));
   [...select.options].forEach((o, i) => (o.value = services[i]!.id));
   const newOpt = el('option', { textContent: 'New service…' });
   newOpt.value = '';

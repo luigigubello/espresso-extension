@@ -1,6 +1,7 @@
 // Typed wrappers around chrome.storage. Works in Chrome and Firefox (MV3),
 // both of which expose the promise based `chrome.*` namespace.
 
+import { decode } from './fingerprint.ts';
 import { DEFAULT_SERVICES, DEFAULT_SETTINGS } from './defaults.ts';
 import type { DomainInfo, NavigationInfo, ProtectedService, Settings, Verdict } from './types.ts';
 
@@ -19,12 +20,16 @@ export async function getSettings(): Promise<Settings> {
 }
 
 export async function saveSettings(s: Partial<Settings>): Promise<void> {
-  await local().set({ settings: { ...(await getSettings()), ...s } });
+  // Store only what was changed, so that new defaults reach existing users.
+  await local().set({ settings: { ...(await getLocal<Partial<Settings>>('settings', {})), ...s } });
 }
 
 export async function getServices(): Promise<ProtectedService[]> {
   const stored = await getLocal<ProtectedService[] | null>('services', null);
-  if (stored) return stored;
+  if (stored) {
+    // Drop references saved in a format that this version cannot compare.
+    return stored.map((s) => ({ ...s, references: s.references.filter((r) => decode(r.print)) }));
+  }
   await local().set({ services: DEFAULT_SERVICES });
   return structuredClone(DEFAULT_SERVICES);
 }

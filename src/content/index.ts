@@ -1,9 +1,9 @@
 // Content script, injected in top frames at document_idle.
 
-import { send, type TabMessage } from '../shared/messages.ts';
+import { send, type FieldLocation, type TabMessage } from '../shared/messages.ts';
 import type { Verdict } from '../shared/types.ts';
-import { hideBanner, showBanner } from './banner.ts';
-import { collectSignals, detectLogin } from './collect.ts';
+import { hasBanner, hideBanner, setBannerVisible, showBanner } from './banner.ts';
+import { collectSignals, detectLogin, locateLoginField } from './collect.ts';
 
 const MAX_RUNS = 6;
 let runs = 0;
@@ -40,12 +40,37 @@ function schedule(delay: number): void {
   timer = setTimeout(run, delay);
 }
 
-chrome.runtime.onMessage.addListener((msg: TabMessage) => {
+let showAgain: ReturnType<typeof setTimeout> | undefined;
+
+/** Hides the banner, waits for the page to be painted without it, then locates the field. */
+async function locate(): Promise<FieldLocation | null> {
+  if (hasBanner()) {
+    setBannerVisible(false);
+    clearTimeout(showAgain);
+    showAgain = setTimeout(() => setBannerVisible(true), 1500); // if 'located' never arrives
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      setTimeout(resolve, 300);
+    });
+  }
+  return locateLoginField();
+}
+
+chrome.runtime.onMessage.addListener((msg: TabMessage, _sender, sendResponse) => {
+  if (msg.type === 'locate') {
+    locate().then(sendResponse, () => sendResponse(null));
+    return true; // answered asynchronously
+  }
+  if (msg.type === 'located') {
+    clearTimeout(showAgain);
+    setBannerVisible(true);
+  }
   if (msg.type === 'verdict') render(msg.verdict);
   if (msg.type === 'collect') {
     runs = Math.min(runs, MAX_RUNS - 1);
     schedule(0);
   }
+  return undefined;
 });
 
 if (window.top === window) {
