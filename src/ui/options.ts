@@ -9,9 +9,9 @@ import {
 } from '../shared/storage.ts';
 import type { ProtectedService, Settings } from '../shared/types.ts';
 import { $, el } from './common.ts';
+import { renderModeChoice } from './mode.ts';
 
 const BOOL_KEYS = [
-  'localOnly',
   'disableListUpdates',
   'rdap',
   'certificateTransparency',
@@ -21,7 +21,13 @@ const BOOL_KEYS = [
 ] as const satisfies ReadonlyArray<keyof Settings>;
 const NUM_KEYS = ['visualThreshold', 'suspiciousScore', 'dangerousScore'] as const satisfies ReadonlyArray<keyof Settings>;
 
+function showMode(localOnly: boolean): void {
+  ($('enhanced-options') as HTMLFieldSetElement).disabled = localOnly;
+  ($('update-lists') as HTMLButtonElement).disabled = localOnly;
+}
+
 async function loadSettings(): Promise<void> {
+  showMode(await renderModeChoice($('mode'), showMode));
   const s = await getSettings();
   for (const k of BOOL_KEYS) ($(k) as HTMLInputElement).checked = s[k];
   for (const k of NUM_KEYS) ($(k) as HTMLInputElement).value = String(s[k]);

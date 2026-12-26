@@ -48,7 +48,34 @@ export function detectLogin(): { hasPasswordField: boolean; hasLoginForm: boolea
   return { hasPasswordField, hasLoginForm };
 }
 
-export function collectSignals(includeScripts: boolean): PageSignals {
+const MAX_CACHED_SCRIPTS = 6;
+const MAX_CACHED_TOTAL = 1_500_000;
+
+/**
+ * Reads same-origin scripts back from the HTTP cache. "only-if-cached" fails
+ * instead of using the network, so this is allowed in local only mode too.
+ * Scripts from other origins cannot be read this way.
+ */
+export async function readCachedScripts(urls: string[]): Promise<PageSignals['cachedScripts']> {
+  const sameOrigin = urls.filter((u) => new URL(u).origin === location.origin).slice(0, MAX_CACHED_SCRIPTS);
+  const out: PageSignals['cachedScripts'] = [];
+  let total = 0;
+  for (const url of sameOrigin) {
+    try {
+      const res = await fetch(url, { cache: 'only-if-cached', mode: 'same-origin' });
+      if (!res.ok) continue;
+      const code = await res.text();
+      total += code.length;
+      if (total > MAX_CACHED_TOTAL) break;
+      out.push({ url, code });
+    } catch {
+      // not in the cache
+    }
+  }
+  return out;
+}
+
+export async function collectSignals(includeScripts: boolean): Promise<PageSignals> {
   const { hasPasswordField, hasLoginForm } = detectLogin();
 
   const formActionHosts = [
@@ -105,6 +132,7 @@ export function collectSignals(includeScripts: boolean): PageSignals {
     text: normalizeText(document.body?.innerText ?? '').slice(0, MAX_TEXT),
     inlineScripts,
     externalScriptUrls: includeScripts ? externalScriptUrls : [],
+    cachedScripts: includeScripts ? await readCachedScripts(externalScriptUrls) : [],
     hasTurnstile,
   };
 }

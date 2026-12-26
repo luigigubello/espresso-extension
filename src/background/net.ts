@@ -1,3 +1,11 @@
+import { getSettings } from '../shared/storage.ts';
+
+export class LocalOnlyError extends Error {
+  constructor() {
+    super('Local only mode: the extension does not use the network.');
+  }
+}
+
 export class HttpError extends Error {
   status: number;
   constructor(status: number, url: string) {
@@ -6,8 +14,14 @@ export class HttpError extends Error {
   }
 }
 
-/** fetch() with a timeout, no cookies and no referrer. */
+/**
+ * fetch() with a timeout, no cookies and no referrer.
+ *
+ * Every request of the extension must go through here: this check is what
+ * makes "local only" mode true, whatever the callers do.
+ */
 export async function fetchWithTimeout(url: string, timeoutMs = 8000, init: RequestInit = {}): Promise<Response> {
+  if ((await getSettings()).localOnly) throw new LocalOnlyError();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {

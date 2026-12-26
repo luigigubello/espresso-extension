@@ -11,13 +11,16 @@
   <h1>Espresso settings</h1>
 
   <section class="card">
-    <h2>Privacy</h2>
-    <label class="inline"><input type="checkbox" id="localOnly"> Local only: never send domains to RDAP or Certificate Transparency services</label>
-    <label class="inline"><input type="checkbox" id="disableListUpdates"> Also disable the daily list download (fully offline)</label>
+    <h2>Protection mode</h2>
+    <div id="mode"></div>
+    <fieldset id="enhanced-options">
+      <legend>Requests in enhanced mode</legend>
     <label class="inline"><input type="checkbox" id="rdap"> Look up the registration date via RDAP</label>
     <label class="inline"><input type="checkbox" id="certificateTransparency"> Fall back to the first certificate (crt.sh, Cert Spotter) when RDAP has no date</label>
     <label class="inline"><input type="checkbox" id="fetchExternalScripts"> Re-download the scripts of login pages to inspect them</label>
-    <p class="muted">External lookups only run on pages with a login form that are not official or very popular domains, and results are cached for 7 days.</p>
+      <label class="inline"><input type="checkbox" id="disableListUpdates"> Do not download the daily lists (popular sites, phishing feed)</label>
+      <p class="muted">Lookups only run on pages with a login form that are not official or very popular domains, and results are cached for 7 days. Press Save below to apply.</p>
+    </fieldset>
   </section>
 
   <section class="card">

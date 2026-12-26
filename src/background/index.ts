@@ -11,12 +11,14 @@ const EXTENSION_ORIGIN = chrome.runtime.getURL('');
 
 registerNavigationListeners();
 
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await getServices(); // seeds the default services
-  await chrome.alarms.create(LIST_ALARM, { periodInMinutes: 24 * 60, delayInMinutes: 1 });
-  // Firefox MV3 treats host permissions as optional: ask for them on install.
+  // Leaves time to choose "local only" on the welcome page before the first download.
+  await chrome.alarms.create(LIST_ALARM, { periodInMinutes: 24 * 60, delayInMinutes: 5 });
+  // The welcome page asks for the mode and, on Firefox, for the host permission
+  // (optional there in MV3).
   const granted = await chrome.permissions.contains({ origins: ['<all_urls>'] });
-  if (!granted) await chrome.tabs.create({ url: chrome.runtime.getURL('ui/onboarding.html') });
+  if (reason === 'install' || !granted) await chrome.tabs.create({ url: chrome.runtime.getURL('ui/onboarding.html') });
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {

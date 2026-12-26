@@ -19,6 +19,7 @@ function signals(over: Partial<PageSignals> = {}): PageSignals {
     text: '',
     inlineScripts: [],
     externalScriptUrls: [],
+    cachedScripts: [],
     hasTurnstile: false,
     ...over,
   };
@@ -152,4 +153,31 @@ test('login on a shared platform behind a shortener is suspicious', () => {
     }),
   );
   assert.ok(v.level === 'suspicious' || v.level === 'dangerous', `${v.level} ${v.score}`);
+});
+
+test('a login on an address that imitates a brand is reported', () => {
+  const ids = (over: Partial<AnalysisInput>) =>
+    evaluate(input({ page: signals({ hasPasswordField: true }), ...over })).findings.map((f) => f.id);
+  const id = 'domain.lookalike.microsoft';
+  assert.ok(ids({ hostname: 'login.rnicrosoft.com', registrableDomain: 'rnicrosoft.com' }).includes(id));
+  // The brand's own domains, popular domains and pages without a login are left alone.
+  assert.ok(!ids({ hostname: 'answers.microsoft.com', registrableDomain: 'microsoft.com' }).includes(id));
+  assert.ok(!ids({ hostname: 'contoso.sharepoint.com', registrableDomain: 'sharepoint.com', inAllowlist: true }).includes(id));
+  assert.ok(!ids({ hostname: 'rnicrosoft.com', registrableDomain: 'rnicrosoft.com', page: signals() }).includes(id));
+});
+
+test('the suffix of a shared platform does not count as an imitation', () => {
+  const github = { ...structuredClone(DEFAULT_SERVICES[0]!), id: 'gh', name: 'GitHub', legitDomains: ['github.com'], brandKeywords: ['github'] };
+  const run = (hostname: string) =>
+    evaluate(
+      input({
+        hostname,
+        registrableDomain: hostname,
+        page: signals({ hasPasswordField: true }),
+        services: [github],
+        domain: { registrableDomain: hostname, sharedPlatform: 'github.io', createdAt: null, createdAtSource: null, registrar: null, rdapStatus: 'skipped', fetchedAt: NOW },
+      }),
+    ).findings.some((f) => f.id === 'domain.lookalike.gh');
+  assert.equal(run('someone.github.io'), false);
+  assert.equal(run('github-login.github.io'), true);
 });

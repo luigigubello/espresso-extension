@@ -85,7 +85,7 @@ export const BUILTIN_ALLOWLIST = [
   'x.com', 'twitter.com', 'netflix.com', 'paypal.com', 'ebay.com', 'ebay.it',
   'mozilla.org', 'cloudflare.com', 'dropbox.com', 'zoom.us', 'whatsapp.com',
   'telegram.org', 'stackoverflow.com', 'npmjs.com', 'duckduckgo.com', 'bing.com',
-  'yahoo.com', 'gov.it', 'poste.it', 'repubblica.it', 'corriere.it', 'n8n.io',
+  'yahoo.com', 'outlook.com', 'sharepoint.com', 'onedrive.com', 'gov.it', 'poste.it', 'repubblica.it', 'corriere.it', 'n8n.io',
 ];
 
 /** Text that often appears on credential phishing pages (lowercase, multilingual). */

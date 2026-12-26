@@ -1,8 +1,9 @@
 import { $ } from './common.ts';
+import { renderModeChoice } from './mode.ts';
 
 async function refresh(): Promise<void> {
   const ok = await chrome.permissions.contains({ origins: ['<all_urls>'] });
-  $('status').textContent = ok ? 'Access granted. You can close this tab.' : '';
+  $('status').textContent = ok ? 'Access granted. When you have chosen the mode, you can close this tab.' : '';
   ($('grant') as HTMLButtonElement).disabled = ok;
 }
 
@@ -13,4 +14,5 @@ $('grant').addEventListener('click', async () => {
   await refresh();
 });
 
+renderModeChoice($('mode'), () => {});
 refresh();

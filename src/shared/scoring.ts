@@ -3,7 +3,7 @@
 import { SHORTENERS } from './defaults.ts';
 import { findKeywords, findPhrases } from './heuristics.ts';
 import { PHISHING_PHRASES } from './defaults.ts';
-import { hostnameOf, isIpAddress, matchesAny } from './hostname.ts';
+import { findLookalike, hostnameOf, isIpAddress, matchesAny, matchesDomain } from './hostname.ts';
 import type {
   DomainInfo,
   Finding,
@@ -66,6 +66,17 @@ export function evaluate(input: AnalysisInput): Verdict {
   if (/^xn--|\.xn--/.test(host)) add('domain.punycode', 'medium', 15, 'Hostname uses punycode (possible look-alike characters).');
 
   const d = input.domain;
+  if (loginLike && !legit.length && !input.inAllowlist && !isIpAddress(host)) {
+    // Drop the suffix, which the site owner does not choose (.com, .github.io).
+    const suffix = d?.sharedPlatform ?? host.slice(host.lastIndexOf('.') + 1);
+    const name = host.endsWith(`.${suffix}`) ? host.slice(0, -suffix.length - 1) : host;
+    for (const s of input.services) {
+      // Other subdomains of the brand's own domains do not imitate the brand.
+      const own = !d?.sharedPlatform && !!input.registrableDomain && s.legitDomains.some((l) => matchesDomain(l, input.registrableDomain!));
+      const part = own ? null : findLookalike(name, s.brandKeywords);
+      if (part) add(`domain.lookalike.${s.id}`, 'high', 30, `The address imitates ${s.name} ("${part}").`);
+    }
+  }
   if (d?.sharedPlatform && loginLike) {
     add('domain.shared-platform', 'medium', 15, `Login page hosted on a shared platform (${d.sharedPlatform}).`);
   }

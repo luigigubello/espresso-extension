@@ -2,6 +2,7 @@ import { hostnameOf } from '../shared/hostname.ts';
 import { send } from '../shared/messages.ts';
 import { getServices } from '../shared/storage.ts';
 import { $, el, renderVerdict } from './common.ts';
+import { renderModeChoice } from './mode.ts';
 
 async function main(): Promise<void> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -18,10 +19,12 @@ async function main(): Promise<void> {
   };
   await refresh();
 
-  $('reanalyze').addEventListener('click', async () => {
+  const reanalyze = async () => {
     await send({ type: 'reanalyze', tabId });
     setTimeout(refresh, 2500);
-  });
+  };
+  $('reanalyze').addEventListener('click', reanalyze);
+  await renderModeChoice($('mode'), reanalyze, { compact: true });
   $('options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
   // --- Save reference ---------------------------------------------------------

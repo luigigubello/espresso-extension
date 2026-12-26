@@ -33,7 +33,7 @@ content script ──page-signals──▶ background ──▶ evaluate() ─�
 - `src/content/`: reads the DOM (`collect.ts`) and shows the banner (`banner.ts`). Top frame only.
 - `src/background/`: `analysis.ts` orchestrates; `navigation.ts` records redirects and headers; `domain.ts` combines `rdap.ts` and `ct.ts`; `lists.ts` manages the downloaded lists; `screenshot.ts` captures and compares.
 - `src/shared/`: pure logic and types. `scoring.ts` turns signals into findings with a weight, and their sum into a level.
-- `src/ui/` + `static/ui/`: popup, settings, onboarding, false-positive confirmation.
+- `src/ui/` + `static/ui/`: popup, settings, onboarding, false-positive confirmation. `mode.ts` is the mode choice shared by welcome page, popup and settings.
 - `scripts/build.mjs`: generates **both manifests**; there is no `manifest.json` in the source.
 - `.github/workflows/lists.yml`: publishes the lists daily to the `lists` branch, from which the extension downloads them.
 
@@ -41,8 +41,10 @@ content script ──page-signals──▶ background ──▶ evaluate() ─�
 
 Privacy
 - Page content, scripts, URLs and screenshots never leave the browser. References are stored as perceptual hashes, never as images.
-- The only per-site lookups are RDAP and Certificate Transparency, and they receive the registrable domain only. They run only for login-like pages that are neither official nor popular, and never when `localOnly` is on. Scripts of login pages are re-downloaded from their own hosts.
-- A new external request needs a setting to turn it off and an entry in the README's Privacy section.
+- The user chooses between two modes (`settings.localOnly`): enhanced, the default, and local only, in which the extension makes **no** network request.
+- Every request goes through `fetchWithTimeout()` in `background/net.ts`, which refuses in local only mode. Never call `fetch()` on a remote URL anywhere else. The one exception is `readCachedScripts()` in the content script: `only-if-cached` cannot reach the network.
+- In enhanced mode the only per-site lookups are RDAP and Certificate Transparency. They receive the registrable domain only, and run only for login-like pages that are neither official nor popular.
+- A new external request needs a setting to turn it off, an entry in the README's Privacy section and, if possible, a local alternative.
 
 Security (every page is hostile)
 - Put page data in the UI with `textContent`, never `innerHTML`.
@@ -79,7 +81,6 @@ GitHub Actions
 
 - Never run against the live RDAP, crt.sh and Cert Spotter servers, in a real Firefox, or on Android. Only their parsers, the linter and Chromium have been exercised.
 - `visualThreshold`, `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples.
-- `localOnly` does not stop the re-download of external scripts (`fetchExternalScripts` is a separate setting), although the comment in `types.ts` says that no request leaves the browser. To decide which one is right.
 - `cloudflareChallenge` is recorded in `navigation.ts` but not used in the score yet.
 - To do: translations (`_locales`), a stronger visual model than dHash, signed list manifest.
 - To decide before publishing: final name, Firefox add-on ID (`GECKO_ID` in `scripts/build.mjs`), OpenPhish terms of use, Firefox `data_collection_permissions`.

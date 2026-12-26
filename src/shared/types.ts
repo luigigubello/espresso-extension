@@ -39,6 +39,8 @@ export interface PageSignals {
   text: string;
   inlineScripts: string[];
   externalScriptUrls: string[];
+  /** Same-origin external scripts read from the HTTP cache, without a request. */
+  cachedScripts: Array<{ url: string; code: string }>;
   hasTurnstile: boolean;
 }
 
@@ -82,9 +84,9 @@ export interface ProtectedService {
 }
 
 export interface Settings {
-  /** When true, no request leaves the browser except the daily list download. */
+  /** "Local only" mode: the extension makes no network request. Enforced in background/net.ts. */
   localOnly: boolean;
-  /** Also disable the daily list download (fully offline). */
+  /** In enhanced mode, skip the daily list download. */
   disableListUpdates: boolean;
   rdap: boolean;
   certificateTransparency: boolean;

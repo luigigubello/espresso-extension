@@ -18,6 +18,7 @@ The analysis starts on every page, but the expensive and network-bound checks on
 | Domain | Shared hosting platform (private section of the Public Suffix List: `pages.dev`, `github.io`, …) | `src/shared/psl.ts` |
 | Domain | Popular domain (Tranco top 100k), public phishing feed | `src/background/lists.ts` |
 | Domain | Bare IP, punycode | `src/shared/scoring.ts` |
+| Domain | Address that imitates a protected service (`micros0ft`, `rnicrosoft`, `microsoft-login`) | `src/shared/hostname.ts` |
 | Network | Redirect chain, URL shorteners, Cloudflare headers | `src/background/navigation.ts` |
 | Page | Captcha (Turnstile) in front of a login form | `src/content/collect.ts` |
 | Page | Brand assets (e.g. `aadcdn.msftauth.net`) and brand names on a non-brand domain | `src/shared/scoring.ts` |
@@ -39,12 +40,25 @@ When a page is suspicious, a large banner appears at the top of the page. It liv
 
 **Not phishing** opens a confirmation page of the extension: the website cannot click it for you (clickjacking, synthetic events). False positives are stored per full hostname, so trusting `foo.pages.dev` does not trust every site on `pages.dev`.
 
-## Privacy
+## Privacy: two modes
 
-- Page content, scripts and screenshots are analysed locally and never leave the browser.
+The user chooses the mode on the welcome page and can change it at any time from the popup or the settings. In both, page content and screenshots are analysed locally and never leave the browser.
+
+| | Enhanced (default) | Local only |
+| --- | --- | --- |
+| Network requests by the extension | Yes, listed below | None |
+| Visual match, address, page text, inline scripts, redirects | Yes | Yes |
+| External scripts of the page | All, downloaded again | Only those on the page's own host, read back from the browser cache |
+| Domain age (RDAP, Certificate Transparency) | Yes | No |
+| Phishing feed, 100k popular sites | Updated daily | What was already downloaded, otherwise no feed and a short built-in list |
+
+Requests in enhanced mode:
+
 - For unknown login pages only, the registrable domain is sent to the RDAP server of its TLD and, if needed, to crt.sh or Cert Spotter. Results are cached for 7 days.
-- Once a day the extension downloads static lists from this repository (`lists` branch, see below). This reveals nothing about the sites you visit.
-- **Local only** mode disables the domain lookups; the lists download can be disabled too.
+- The external scripts of login pages are downloaded again from their own hosts, without cookies or referrer.
+- Once a day, static lists are downloaded from this repository (`lists` branch, see below). This reveals nothing about the sites you visit.
+
+Local only mode is enforced in one place, `src/background/net.ts`, and an end-to-end test checks that no request is attempted. It is weaker against new sites that do not imitate a saved login, and may warn a little more often on legitimate sites, because it knows fewer popular domains.
 
 ## Development
 

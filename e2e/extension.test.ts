@@ -22,6 +22,12 @@ const files = new Map<string, string>([
   ['/plain.html', readFileSync(new URL('plain.html', FIXTURES), 'utf8')],
 ]);
 
+// An external script with a visible signature, on the page's own host and on another one.
+const KIT_JS = 'if (navigator.webdriver) { /* anti-bot */ }';
+files.set('/same.js', KIT_JS);
+files.set('/cross.js', KIT_JS);
+const hits = new Map<string, number>();
+
 let server: Server;
 let base: string;
 let context: BrowserContext;
@@ -29,8 +35,13 @@ let worker: Worker;
 
 before(async () => {
   server = createServer((req, res) => {
-    const body = files.get(new URL(req.url ?? '/', 'http://x').pathname);
-    res.writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html; charset=utf-8' });
+    const path = new URL(req.url ?? '/', 'http://x').pathname;
+    const body = files.get(path);
+    hits.set(path, (hits.get(path) ?? 0) + 1);
+    res.writeHead(body === undefined ? 404 : 200, {
+      'content-type': path.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8',
+      'cache-control': path.endsWith('.js') ? 'max-age=600' : 'no-store',
+    });
     res.end(body ?? '');
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -39,7 +50,7 @@ before(async () => {
   context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'espresso-')), {
     channel: 'chromium', // full Chromium in new headless mode, which supports extensions
     // Chromium's own sandbox needs privileges that the container does not have.
-    args: ['--no-sandbox', `--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+    args: ['--no-sandbox', `--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`, '--host-resolver-rules=MAP *.test 127.0.0.1'],
   });
   worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
 });
@@ -143,6 +154,93 @@ test('lists are downloaded, verified and refused when a checksum is wrong', asyn
   assert.match(res.error, /checksum/i);
   assert.equal(await storedFeed(), 'evil.invalid');
   await options.close();
+});
+
+test('local only mode makes no requests, enhanced mode does', async () => {
+  const port = new URL(base).port;
+  files.set(
+    '/kit.html',
+    readFileSync(new URL('login.html', FIXTURES), 'utf8').replace(
+      '</head>',
+      `<script src="/same.js"></script><script src="http://cdn.test:${port}/cross.js"></script></head>`,
+    ),
+  );
+  // Record every request that the background tries to make.
+  await worker.evaluate(() => {
+    const g = globalThis as unknown as { requests: string[]; fetch: typeof fetch };
+    const original = g.fetch;
+    g.requests = [];
+    g.fetch = (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (!url.startsWith('data:')) g.requests.push(url);
+      return original(input, init);
+    };
+  });
+  const requests = () => worker.evaluate(() => (globalThis as unknown as { requests: string[] }).requests);
+
+  const popup = await context.newPage();
+  await popup.goto(new URL('/ui/popup.html', worker.url()).href);
+  const choose = async (mode: 'local' | 'enhanced') => {
+    await popup.check(`input[value="${mode}"]`);
+    await until('mode to be saved', () =>
+      worker.evaluate(async (local) => ((await chrome.storage.local.get('settings')).settings as { localOnly?: boolean } | undefined)?.localOnly === local, mode === 'local'),
+    );
+  };
+  const visit = async (host: string) => {
+    hits.clear();
+    const page = await context.newPage();
+    await page.goto(`http://${host}:${port}/kit.html`);
+    const verdict = await verdictFor(`http://${host}:${port}/kit.html`);
+    await page.close();
+    return verdict;
+  };
+
+  await choose('local');
+  const local = await visit('login.unknown-site.test');
+  assert.equal(local.level, 'dangerous');
+  const update = await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'update-lists' }));
+  assert.match(update.message, /local only/i);
+  assert.deepEqual(await requests(), []);
+  // The only downloads are those of the page itself.
+  assert.equal(hits.get('/same.js'), 1);
+  assert.equal(hits.get('/cross.js'), 1);
+
+  await choose('enhanced');
+  await visit('login.other-site.test');
+  const made = await requests();
+  assert.ok(made.some((u) => u.startsWith('https://data.iana.org/rdap/')), made.join(', '));
+  assert.ok(made.some((u) => u.includes('crt.sh') && u.includes('other-site.test')), made.join(', '));
+  assert.ok(!made.some((u) => u.includes('kit.html') || u.includes('login.other-site')), 'only the registrable domain may be sent');
+  assert.equal(hits.get('/cross.js'), 2);
+  await popup.close();
+});
+
+test('local only mode still reads same-origin scripts, from the cache', async () => {
+  // The signature is only in the external file here.
+  files.set('/clean.html', '<!doctype html><title>Login</title><script src="/same.js"></script><input type="password"><button>Sign in</button>');
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));
+  hits.clear();
+  const page = await context.newPage();
+  await page.goto(`${base}/clean.html`);
+  const verdict = await verdictFor(`${base}/clean.html`);
+  assert.ok(verdict.findings.some((f) => f.id === 'js.anti-bot'), JSON.stringify(verdict.findings));
+  assert.ok((hits.get('/same.js') ?? 0) <= 1);
+  await page.close();
+});
+
+test('the welcome page offers the choice, enhanced by default', async () => {
+  await until('welcome page at install', async () => context.pages().some((p) => p.url().endsWith('/ui/onboarding.html')));
+  await worker.evaluate(() => chrome.storage.local.remove('settings'));
+  const page = await context.newPage();
+  await page.goto(new URL('/ui/onboarding.html', worker.url()).href);
+  assert.equal(await page.isChecked('input[value="enhanced"]'), true);
+  await page.check('input[value="local"]');
+  const options = await context.newPage();
+  await options.goto(new URL('/ui/options.html', worker.url()).href);
+  await until('mode in the settings', () => options.isChecked('input[value="local"]'));
+  assert.equal(await options.isDisabled('#rdap'), true);
+  await options.close();
+  await page.close();
 });
 
 // Last: it leaves 127.0.0.1 in the false positive list.

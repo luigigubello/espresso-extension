@@ -28,7 +28,7 @@ async function run(): Promise<void> {
   const login = detectLogin();
   lastLoginState = login.hasPasswordField || login.hasLoginForm;
   try {
-    const res = await send({ type: 'page-signals', signals: collectSignals(lastLoginState) });
+    const res = await send({ type: 'page-signals', signals: await collectSignals(lastLoginState) });
     if (res.ok) render(res.verdict);
   } catch {
     // extension reloaded or background unavailable

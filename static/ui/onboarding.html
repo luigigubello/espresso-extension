@@ -9,16 +9,20 @@
 <body>
 <main>
   <h1>Welcome to Espresso</h1>
-  <div class="card">
-    <p>To check the pages you visit, Espresso needs access to all websites. The analysis runs on your device:</p>
-    <ul>
-      <li>the page content and screenshots never leave the browser;</li>
-      <li>only for unknown login pages, the domain name is looked up on public registries (RDAP) and Certificate Transparency logs. You can turn this off in the settings;</li>
-      <li>once a day the extension downloads public lists (popular sites, phishing feed).</li>
-    </ul>
+  <p>Espresso warns you when a login page looks like phishing.</p>
+
+  <section class="card">
+    <h2>1. Choose how it works</h2>
+    <div id="mode"></div>
+    <p class="muted">In both modes the content of the pages and the screenshots never leave your browser. You can change mode at any time from the toolbar popup.</p>
+  </section>
+
+  <section class="card">
+    <h2>2. Allow access to websites</h2>
+    <p>Espresso needs to read the pages you visit in order to check them.</p>
     <div class="row"><button id="grant">Allow access to websites</button></div>
     <div id="status" class="status"></div>
-  </div>
+  </section>
 </main>
 <script src="onboarding.js"></script>
 </body>

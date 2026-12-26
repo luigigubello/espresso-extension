@@ -64,6 +64,7 @@ async function sha256Hex(text: string): Promise<string> {
 /** Downloads the lists if a newer version is published. Returns a status message. */
 export async function updateLists(): Promise<string> {
   const settings = await getSettings();
+  if (settings.localOnly) return 'Local only mode: lists are not downloaded.';
   if (settings.disableListUpdates) return 'List updates are disabled.';
   const base = settings.listsBaseUrl.endsWith('/') ? settings.listsBaseUrl : `${settings.listsBaseUrl}/`;
   const manifest = await fetchJson<RemoteManifest>(`${base}manifest.json`);

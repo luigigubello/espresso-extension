@@ -77,8 +77,10 @@ async function doAnalyze(tabId: number, signals: PageSignals): Promise<Verdict> 
   const domain = await domainInfo(hostname, settings, allowNetwork);
 
   const scripts = signals.inlineScripts.map((code, i) => analyzeScript(code, `inline #${i + 1}`));
-  if (settings.fetchExternalScripts && loginLike && !legit.length) {
-    scripts.push(...(await analyzeExternalScripts(signals.externalScriptUrls)));
+  scripts.push(...signals.cachedScripts.map((s) => analyzeScript(s.code, s.url)));
+  if (!settings.localOnly && settings.fetchExternalScripts && loginLike && !legit.length) {
+    const cached = new Set(signals.cachedScripts.map((s) => s.url));
+    scripts.push(...(await analyzeExternalScripts(signals.externalScriptUrls.filter((u) => !cached.has(u)))));
   }
 
   let visual: VisualMatch | null = null;

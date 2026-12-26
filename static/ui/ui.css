@@ -36,3 +36,10 @@ button.danger { background: var(--danger); border-color: var(--danger); }
 table { width: 100%; border-collapse: collapse; }
 td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
 code { font-size: 12px; word-break: break-all; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 12px 0 0; padding: 4px 12px 8px; }
+fieldset:disabled { opacity: .5; }
+legend { font-weight: 600; padding: 0 4px; }
+label.mode { align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 8px 0; cursor: pointer; }
+label.mode:has(input:checked) { border-color: var(--accent); }
+.mode-text { display: block; margin-top: 2px; }
+button:disabled { opacity: .5; cursor: default; }
