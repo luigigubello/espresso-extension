@@ -68,7 +68,7 @@ Detection
 - Every new signal needs a finding with a stable `id`, a `plain` text for the banner and the simple view that a non-technical user understands, a `message` with the details (`fName` and `fNameDetails` in the locale files), and tests for both a page that triggers it and one that does not.
 
 GitHub Actions
-- Actions are pinned to a commit SHA with the version in a comment.
+- Actions are pinned to a commit SHA with the version in a comment, and the base image in the `Dockerfile` to its digest. `.github/dependabot.yml` proposes the updates.
 - Workflows only read: `contents: read`, nothing publishes to the repository.
 
 ## Code conventions

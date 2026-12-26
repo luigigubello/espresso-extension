@@ -4,7 +4,9 @@
 # /work/app. Node, npm and tsc look for node_modules in parent directories, so
 # nothing is ever installed in the repository itself.
 
-FROM node:22-trixie-slim AS dev
+# The hash covers every architecture. Dependabot updates it, or by hand:
+# docker buildx imagetools inspect node:22-trixie-slim
+FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS dev
 RUN apt-get update \
   && apt-get install -y --no-install-recommends zip \
   && rm -rf /var/lib/apt/lists/*

@@ -1,0 +1,28 @@
+# Weekly pull requests for what is pinned: actions, base image, npm packages.
+# The wait lets others find out first if a new release is broken or malicious.
+# It does not delay security updates.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    ignore:
+      # Another major version of Node is a choice: package.json and @types/node follow it.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      npm: { patterns: ["*"] }
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
