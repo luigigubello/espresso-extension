@@ -87,6 +87,7 @@ Requests in enhanced mode:
 
 - For unknown login pages only, the registrable domain (and that of the frame with the login, if it is another site) is sent to the RDAP server of its TLD and, if needed, to crt.sh or Cert Spotter. Results are cached for 7 days.
 - The external scripts of login pages are downloaded again from their own hosts, without cookies or referrer.
+- To know which RDAP server to ask, the public registry of [IANA](https://data.iana.org/rdap/dns.json) is downloaded from `data.iana.org` when the first lookup needs it, and kept for 7 days. The request does not contain the domain.
 - Once a week, two public lists are downloaded from `publicsuffix.org` and `tranco-list.eu` (see [Lists](#lists)). This reveals nothing about the sites you visit.
 
 In both modes, **Open and learn** and **Open and measure** open the addresses you pasted as ordinary pages, like typing them in the address bar.
