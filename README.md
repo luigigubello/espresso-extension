@@ -137,7 +137,7 @@ The workflow is split in two jobs: `build` downloads the sources and runs the sc
 Repository admins are in the bypass list, so you can still push to `main`; GitHub Actions cannot. Import both files from *Settings → Rules → Rulesets → New ruleset → Import a ruleset* before enabling the workflow. If you prefer pull requests for `main`, add a `pull_request` rule to the first ruleset.
 
 Notes:
-- Check the terms of use of the OpenPhish community feed before shipping it.
+- The phishing feed is empty until the repository variable `PHISHING_FEED_URL` points to a text file with one URL per line. The lists are public, so the terms of the feed must allow redistribution: those of [OpenPhish](https://openphish.com/terms.html) do not, unless they give written permission.
 - The checksums only detect corrupted downloads. Signing the manifest (e.g. with a key embedded in the extension) would protect against a compromised workflow.
 
 ## Before publishing

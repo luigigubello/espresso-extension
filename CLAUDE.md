@@ -93,4 +93,4 @@ GitHub Actions
 - `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. `visualThreshold` was chosen on screenshots of the real Microsoft logins (0.89 or more between layouts and languages) against GitHub, GitLab, Google and synthetic logins (0.77 at most).
 - `cloudflareChallenge` is recorded in `navigation.ts` but not used in the score yet.
 - To do: translations (`_locales`), built-in references for the Microsoft password step and dark theme, signed list manifest.
-- To decide before publishing: final name, Firefox add-on ID (`GECKO_ID` in `scripts/build.mjs`), OpenPhish terms of use, Firefox `data_collection_permissions`.
+- To decide before publishing: final name, Firefox add-on ID (`GECKO_ID` in `scripts/build.mjs`), a phishing feed that may be redistributed (OpenPhish needs written permission, so `PHISHING_FEED_URL` in `lists.yml` is unset and the feed is empty), Firefox `data_collection_permissions`.

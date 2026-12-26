@@ -32,13 +32,20 @@ jobs:
         with:
           node-version: 22
       - name: Download sources
+        env:
+          # A phishing feed, one URL per line. Empty unless the repository
+          # variable is set: the result is public, so the terms of the feed must
+          # allow redistribution. Those of OpenPhish do not without permission.
+          FEED_URL: ${{ vars.PHISHING_FEED_URL }}
         run: |
           mkdir -p raw
           curl -fsSL --retry 3 -o raw/public_suffix_list.dat https://publicsuffix.org/list/public_suffix_list.dat
           curl -fsSL --retry 3 -o raw/tranco.zip https://tranco-list.eu/top-1m.csv.zip
           unzip -p raw/tranco.zip top-1m.csv > raw/top-1m.csv
-          # OpenPhish community feed: check its terms of use before relying on it.
-          curl -fsSL --retry 3 -o raw/feed.txt https://openphish.com/feed.txt || : > raw/feed.txt
+          : > raw/feed.txt
+          if [ -n "$FEED_URL" ]; then
+            curl -fsSL --retry 3 --proto '=https' -o raw/feed.txt "$FEED_URL" || : > raw/feed.txt
+          fi
       - name: Build lists
         run: node scripts/build-lists.mjs raw out 100000
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
