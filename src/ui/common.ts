@@ -1,5 +1,5 @@
-import { t, type MessageKey } from '../shared/i18n.ts';
-import type { Verdict } from '../shared/types.ts';
+import { loadLanguage, t, type MessageKey } from '../shared/i18n.ts';
+import type { Settings, Verdict } from '../shared/types.ts';
 
 export function $(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -18,34 +18,39 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
-// The pages have no text of their own. This runs before the script of the page.
-document.documentElement.lang = t('lang');
-for (const e of document.querySelectorAll<HTMLElement>('[data-i18n]')) e.textContent = t(e.dataset.i18n as MessageKey);
-for (const e of document.querySelectorAll<HTMLInputElement>('[data-i18n-placeholder]')) e.placeholder = t(e.dataset.i18nPlaceholder as MessageKey);
+/** The pages have no text of their own: every page calls this before anything else. */
+export async function initPage(): Promise<void> {
+  await loadLanguage();
+  document.documentElement.lang = t('lang');
+  for (const e of document.querySelectorAll<HTMLElement>('[data-i18n]')) e.textContent = t(e.dataset.i18n as MessageKey);
+  for (const e of document.querySelectorAll<HTMLInputElement>('[data-i18n-placeholder]')) e.placeholder = t(e.dataset.i18nPlaceholder as MessageKey);
+  chrome.storage.onChanged.addListener(({ settings }) => {
+    const language = (s: unknown) => (s as Partial<Settings> | undefined)?.language ?? '';
+    if (settings && language(settings.oldValue) !== language(settings.newValue)) location.reload();
+  });
+}
 
-const LABELS: Record<Verdict['level'], string> = {
-  dangerous: t('levelDangerous'),
-  suspicious: t('levelSuspicious'),
-  unknown: t('levelUnknown'),
-  safe: t('levelSafe'),
-};
+const LABELS = {
+  dangerous: 'levelDangerous',
+  suspicious: 'levelSuspicious',
+  unknown: 'levelUnknown',
+  safe: 'levelSafe',
+} as const satisfies Record<Verdict['level'], MessageKey>;
 
-const ADVICE: Record<Verdict['level'], { title: string; text: string }> = {
-  dangerous: { title: t('adviceDangerousTitle'), text: t('adviceDangerousText') },
-  suspicious: { title: t('adviceSuspiciousTitle'), text: t('adviceSuspiciousText') },
-  unknown: { title: t('adviceUnknownTitle'), text: t('adviceUnknownText') },
-  safe: { title: t('adviceSafeTitle'), text: t('adviceSafeText') },
-};
-
-const NOT_ANALYSED = t('notAnalysed');
+const ADVICE = {
+  dangerous: ['adviceDangerousTitle', 'adviceDangerousText'],
+  suspicious: ['adviceSuspiciousTitle', 'adviceSuspiciousText'],
+  unknown: ['adviceUnknownTitle', 'adviceUnknownText'],
+  safe: ['adviceSafeTitle', 'adviceSafeText'],
+} as const satisfies Record<Verdict['level'], [MessageKey, MessageKey]>;
 
 /** For everybody: what to do and why, without scores. */
 export function renderAdvice(container: HTMLElement, verdict: Verdict | null | undefined): void {
   if (!verdict) {
-    container.replaceChildren(el('span', { className: 'muted', textContent: NOT_ANALYSED }));
+    container.replaceChildren(el('span', { className: 'muted', textContent: t('notAnalysed') }));
     return;
   }
-  let { title, text } = ADVICE[verdict.level];
+  let [title, text] = ADVICE[verdict.level].map((key) => t(key)) as [string, string];
   const official = verdict.findings.find((f) => f.id === 'service.legit');
   if (verdict.falsePositive) {
     title = t('adviceTrustedTitle');
@@ -70,11 +75,11 @@ export function renderAdvice(container: HTMLElement, verdict: Verdict | null | u
 export function renderVerdict(container: HTMLElement, verdict: Verdict | null | undefined): void {
   container.replaceChildren();
   if (!verdict) {
-    container.append(el('span', { className: 'muted', textContent: NOT_ANALYSED }));
+    container.append(el('span', { className: 'muted', textContent: t('notAnalysed') }));
     return;
   }
   container.append(
-    el('div', {}, el('span', { className: `level ${verdict.level}`, textContent: LABELS[verdict.level] }), ` ${t('score', verdict.score)}`),
+    el('div', {}, el('span', { className: `level ${verdict.level}`, textContent: t(LABELS[verdict.level]) }), ` ${t('score', verdict.score)}`),
     el('div', { className: 'muted', textContent: verdict.hostname + (verdict.frameHost ? ` (${t('loginFrame', verdict.frameHost)})` : '') }),
   );
   if (verdict.pending) {

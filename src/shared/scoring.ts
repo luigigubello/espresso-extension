@@ -4,7 +4,7 @@ import { SHORTENERS } from './defaults.ts';
 import { findKeywords, findPhrases } from './heuristics.ts';
 import { PHISHING_PHRASES } from './defaults.ts';
 import { findLookalike, hostnameOf, isIpAddress, matchesAny, matchesDomain } from './hostname.ts';
-import { days, months, t } from './i18n.ts';
+import { days, months, t, warningTexts } from './i18n.ts';
 import { trustHolds } from './trust.ts';
 import type {
   DomainInfo,
@@ -226,5 +226,6 @@ export function evaluate(input: AnalysisInput): Verdict {
     falsePositive,
     frameHost: frame?.host ?? null,
     pending: false,
+    texts: warningTexts(),
   };
 }

@@ -1,5 +1,7 @@
 // Shared types used by the background worker, the content script and the UI.
 
+import type { Language, WarningTexts } from './i18n.ts';
+
 export type Severity = 'info' | 'low' | 'medium' | 'high' | 'critical';
 
 export interface Finding {
@@ -29,6 +31,8 @@ export interface Verdict {
   frameHost: string | null;
   /** True while network lookups are still running: a second verdict will follow. */
   pending: boolean;
+  /** For the content script, in the same language as the findings. */
+  texts: WarningTexts;
 }
 
 /** A site that the user trusts after a false alarm. */
@@ -103,6 +107,8 @@ export interface ProtectedService {
 }
 
 export interface Settings {
+  /** Empty to follow the browser. */
+  language: Language | '';
   /** Show scores, thresholds and calibration in the popup and in the settings. */
   advancedView: boolean;
   /** "Local only" mode: the extension makes no network request. Enforced in background/net.ts. */

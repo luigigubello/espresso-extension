@@ -74,7 +74,7 @@ GitHub Actions
 
 ## Code conventions
 
-- Code, comments and docs are in English. Texts for the user are in `static/_locales/{en,it}/messages.json`, never in the code: `t('key', …)` from `src/shared/i18n.ts`, or `data-i18n` in the HTML. Add each one in both languages; `test/i18n.test.ts` checks it.
+- Code, comments and docs are in English. Texts for the user are in `static/_locales/{en,it}/messages.json`, never in the code: `t('key', …)` from `src/shared/i18n.ts`, or `data-i18n` in the HTML. Add each one in both languages; `test/i18n.test.ts` checks it. The user can choose the language (`settings.language`), so `t()` works only after `loadLanguage()` (`initPage()` in the pages, `handle()` in the background), never while a module loads. Content scripts do not call `t()`: their texts are in `verdict.texts`, listed in `WARNING_KEYS`. Do not make the locale files web accessible for them: a page could detect the extension.
 - Node runs the TypeScript tests directly by stripping types: import with the `.ts` extension, use `import type` for types, no enums, namespaces or constructor parameter properties.
 - UI style (`static/ui/ui.css`): light only, coffee colours from the variables in `:root`, sections as windows (`.card` with an `h2`), one caramel button for the main action and `secondary` for the others. Containers space their children with `gap`; inside `<details>` use a `.stack`, because `gap` does not reach its content. The banner and the password question have their own copy of the style. System fonts only.
 - As few dependencies as possible, all of them for development only. Nothing from npm ships in the extension.

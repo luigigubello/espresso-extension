@@ -94,6 +94,11 @@ fieldset { display: grid; gap: 10px; border: 1.5px solid var(--line); border-rad
 fieldset:disabled { opacity: .5; }
 legend { font-weight: 700; padding: 0 6px; margin-left: -6px; }
 
+#language { display: flex; flex: none; margin-left: auto; border: var(--outline); border-radius: 99px; overflow: hidden; }
+#language button { min-height: 28px; margin: 0; padding: 0 10px; border: 0; border-radius: 0; box-shadow: none; transform: none; background: var(--card); font-size: 12px; }
+#language button[aria-pressed="true"] { background: var(--primary); }
+#language button:focus-visible { outline-offset: -3px; }
+
 /* Verdict */
 .advice { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: center; border-radius: var(--radius); padding: 14px; color: #fff; }
 .advice::before { grid-row: span 2; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #fff; font-size: 19px; font-weight: 800; content: "!"; }
@@ -142,6 +147,8 @@ body:not(.advanced) .advanced-only, body.advanced .simple-only { display: none; 
 }
 @media (max-width: 560px) {
   .settings, .page { padding: 16px 12px 48px; gap: 16px; }
+  .settings .top { flex-wrap: wrap; }
+  .settings .top h1 { flex-basis: 70%; }
   .service .chips { order: 1; flex-basis: 100%; }
   .service > :first-child { flex-basis: 140px; }
   .editor tr { display: grid; grid-template-columns: 1fr auto; padding: 8px 0; border-top: 1px solid var(--line); }

@@ -9,15 +9,15 @@ import { el } from './common.ts';
 const MODES = [
   {
     localOnly: false,
-    title: t('modeEnhanced'),
-    text: t('modeEnhancedText'),
+    title: 'modeEnhanced',
+    text: 'modeEnhancedText',
   },
   {
     localOnly: true,
-    title: t('modeLocal'),
-    text: t('modeLocalText'),
+    title: 'modeLocal',
+    text: 'modeLocalText',
   },
-];
+] as const;
 
 let groups = 0;
 
@@ -42,8 +42,8 @@ export async function renderModeChoice(
         if (!mode.localOnly) send({ type: 'update-lists' }).catch(() => {});
         onChange(mode.localOnly);
       });
-      const body = el('span', {}, el('strong', { textContent: mode.title }));
-      if (!compact) body.append(el('span', { className: 'mode-text', textContent: mode.text }));
+      const body = el('span', {}, el('strong', { textContent: t(mode.title) }));
+      if (!compact) body.append(el('span', { className: 'mode-text', textContent: t(mode.text) }));
       return el('label', { className: compact ? 'inline' : 'inline mode' }, radio, body);
     }),
   );

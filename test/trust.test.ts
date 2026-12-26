@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { warningTexts } from '../src/shared/i18n.ts';
 import { readTrustedSites, trustedSite } from '../src/shared/trust.ts';
 import type { Verdict } from '../src/shared/types.ts';
 
@@ -13,6 +14,7 @@ const verdict: Verdict = {
   falsePositive: false,
   frameHost: null,
   pending: false,
+  texts: warningTexts(),
 };
 
 test('a trusted site remembers why there was a warning, not the address', () => {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { LANGUAGES } from '../src/shared/i18n.ts';
 
 const root = new URL('../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
@@ -24,6 +25,10 @@ for (const lang of languages) {
     assert.ok(other.extDescription!.message.length <= 132);
   });
 }
+
+test('the user can choose every language', () => {
+  assert.deepEqual([...LANGUAGES].sort(), readdirSync(new URL('static/_locales/', root)).sort());
+});
 
 test('the browser accepts every text', () => {
   assert.ok(en.extDescription!.message.length <= 132);

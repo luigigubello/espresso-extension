@@ -1,7 +1,6 @@
 // Warning banner at the top of the page. The toolbar badge stays as a signal
 // that the page cannot touch.
 
-import { t } from '../shared/i18n.ts';
 import type { Verdict } from '../shared/types.ts';
 import { button, element, leaveButton, mount, warningIcon } from './overlay.ts';
 
@@ -40,8 +39,9 @@ export interface BannerActions {
 export function showBanner(verdict: Verdict, actions: BannerActions): void {
   // Whoever dismissed "suspicious" must still see "probably phishing".
   if (dismissed === verdict.level || dismissed === 'dangerous') return;
+  const { texts } = verdict;
   const reasons = verdict.findings.filter((x) => x.weight >= 5).slice(0, 3).map((x) => x.plain);
-  const content = JSON.stringify([verdict.level, reasons]);
+  const content = JSON.stringify([verdict.level, reasons, texts.lang]);
   if (remove && shown === content) return; // do not move buttons under the pointer
   hideBanner();
   shown = content;
@@ -52,24 +52,18 @@ export function showBanner(verdict: Verdict, actions: BannerActions): void {
   const list = element('ul');
   list.append(...reasons.map((reason) => element('li', '', reason)));
   body.append(
-    element(
-      'h1',
-      '',
-      verdict.level === 'dangerous'
-        ? t('bannerDangerous')
-        : t('bannerSuspicious'),
-    ),
+    element('h1', '', verdict.level === 'dangerous' ? texts.bannerDangerous : texts.bannerSuspicious),
     list,
   );
   const actionsBox = element('div', 'actions');
   actionsBox.append(
-    leaveButton(),
-    button(t('dismiss'), '', () => {
+    leaveButton(texts.leavePage),
+    button(texts.dismiss, '', () => {
       dismissed = verdict.level;
       hideBanner();
     }),
     // Less visible than the others: phishing pages ask people to press it.
-    button(t('falseAlarm'), 'quiet', actions.onFalseAlarm),
+    button(texts.falseAlarm, 'quiet', actions.onFalseAlarm),
   );
   bar.append(warningIcon(), body, actionsBox);
   remove = mount('espresso-warning', STYLE, bar);

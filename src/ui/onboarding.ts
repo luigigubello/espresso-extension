@@ -1,5 +1,6 @@
 import { t } from '../shared/i18n.ts';
-import { $ } from './common.ts';
+import { $, initPage } from './common.ts';
+import { initLanguage } from './language.ts';
 import { renderModeChoice } from './mode.ts';
 
 async function refresh(): Promise<void> {
@@ -15,5 +16,10 @@ $('grant').addEventListener('click', async () => {
   if (!granted) $('status').textContent = t('accessDenied');
 });
 
-renderModeChoice($('mode'), () => {});
-refresh();
+async function main(): Promise<void> {
+  await initPage();
+  initLanguage($('language'));
+  await Promise.all([renderModeChoice($('mode'), () => {}), refresh()]);
+}
+
+main();

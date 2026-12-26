@@ -4,11 +4,12 @@ import { send } from '../shared/messages.ts';
 import { trustKey } from '../shared/frames.ts';
 import { getServices, stopTrusting } from '../shared/storage.ts';
 import type { Verdict } from '../shared/types.ts';
-import { $, el, renderAdvice, renderVerdict } from './common.ts';
+import { $, el, initPage, renderAdvice, renderVerdict } from './common.ts';
 import { renderModeChoice } from './mode.ts';
 import { initView } from './view.ts';
 
 async function main(): Promise<void> {
+  await initPage();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const tabId = tab?.id;
   const verdictBox = $('verdict');
@@ -29,17 +30,21 @@ async function main(): Promise<void> {
     // "unknown" is a login that is neither protected already nor suspicious.
     $('protect').hidden = verdict?.level !== 'unknown';
   };
+  // Before the first refresh, or a verdict that arrives in the meantime is lost.
+  chrome.storage.onChanged.addListener((changes) => {
+    if (changes[`verdict:${tabId}`]) refresh();
+  });
+  const reanalyze = async () => {
+    await send({ type: 'reanalyze', tabId });
+  };
   await initView($('view'), (value) => {
     advanced = value;
     refresh();
   });
-  chrome.storage.onChanged.addListener((changes) => {
-    if (changes[`verdict:${tabId}`]) refresh();
-  });
+  await refresh();
 
-  const reanalyze = async () => {
-    await send({ type: 'reanalyze', tabId });
-  };
+  // The findings were written before the user chose another language.
+  if (current && current.texts.lang !== t('lang')) reanalyze();
   $('reanalyze').addEventListener('click', reanalyze);
   $('untrust').addEventListener('click', async () => {
     if (!current) return;

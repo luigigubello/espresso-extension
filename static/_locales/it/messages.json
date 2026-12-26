@@ -19,6 +19,7 @@
   "phone": { "message": "telefono" },
   "passwordPage": { "message": "pagina della password" },
   "advancedView": { "message": "Vista avanzata" },
+  "language": { "message": "Lingua" },
   "bannerDangerous": { "message": "Questa pagina è probabilmente phishing. Non inserire la password." },
   "bannerSuspicious": { "message": "Questa pagina sembra sospetta. Fai attenzione prima di accedere." },
   "leavePage": { "message": "Lascia la pagina" },

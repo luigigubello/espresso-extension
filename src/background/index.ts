@@ -1,7 +1,7 @@
 // Background entry point: a service worker on Chrome, an event page on Firefox.
 
 import { hostnameOf } from '../shared/hostname.ts';
-import { t } from '../shared/i18n.ts';
+import { loadLanguage, t } from '../shared/i18n.ts';
 import type { Request, Response } from '../shared/messages.ts';
 import { trustKey } from '../shared/frames.ts';
 import { addLoginFrame, clearTab, clearVerdict, getServices, getVerdict, trust } from '../shared/storage.ts';
@@ -27,7 +27,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === LIST_ALARM) updateLists().catch((e) => console.warn('List update failed', e));
+  if (alarm.name === LIST_ALARM) loadLanguage().then(updateLists).catch((e) => console.warn('List update failed', e));
 });
 
 // Moving to another site invalidates the previous verdict. On the same site it
@@ -49,6 +49,7 @@ function fromExtensionPage(sender: chrome.runtime.MessageSender): boolean {
 }
 
 async function handle(req: Request, sender: chrome.runtime.MessageSender): Promise<Response> {
+  await loadLanguage();
   switch (req.type) {
     case 'page-signals': {
       const tabId = sender.tab?.id;

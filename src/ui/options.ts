@@ -1,4 +1,4 @@
-import { errorText, t } from '../shared/i18n.ts';
+import { dateLocale, errorText, t } from '../shared/i18n.ts';
 import { send } from '../shared/messages.ts';
 import {
   editServices,
@@ -12,7 +12,8 @@ import {
 import { readTrustedSites } from '../shared/trust.ts';
 import type { ProtectedService, Settings, VisualReference } from '../shared/types.ts';
 import { initCalibration } from './calibrate.ts';
-import { $, el } from './common.ts';
+import { $, el, initPage } from './common.ts';
+import { initLanguage } from './language.ts';
 import { renderModeChoice } from './mode.ts';
 import { download, layouts, runPages } from './pages.ts';
 import { initView } from './view.ts';
@@ -86,7 +87,7 @@ function serviceCard(svc: ProtectedService): HTMLElement {
         'tr',
         {},
         el('td', {}, el('code', { textContent: r.sourceUrl })),
-        el('td', { className: 'muted', textContent: `${new Date(r.capturedAt).toLocaleString()} · ${t('layout', t(r.viewport.width < 600 ? 'phone' : 'computer'))}${r.passwordStep ? `, ${t('passwordPage')}` : ''}, ${Math.round(r.viewport.width)}×${Math.round(r.viewport.height)}` }),
+        el('td', { className: 'muted', textContent: `${new Date(r.capturedAt).toLocaleString(dateLocale())} · ${t('layout', t(r.viewport.width < 600 ? 'phone' : 'computer'))}${r.passwordStep ? `, ${t('passwordPage')}` : ''}, ${Math.round(r.viewport.width)}×${Math.round(r.viewport.height)}` }),
         el('td', {}, del),
       ),
     );
@@ -188,7 +189,7 @@ async function renderTrustedSites(): Promise<void> {
     });
     const reasons = site.findings.filter((f) => f.weight > 0);
     const cell = el('td', {}, el('code', { textContent: site.key }));
-    if (site.trustedAt) cell.append(el('div', { className: 'muted', textContent: t('since', new Date(site.trustedAt).toLocaleDateString()) }));
+    if (site.trustedAt) cell.append(el('div', { className: 'muted', textContent: t('since', new Date(site.trustedAt).toLocaleDateString(dateLocale())) }));
     if (reasons.length) {
       cell.append(
         el('div', { className: 'muted simple-only', textContent: t('hadNoticed', reasons[0]!.plain) }),
@@ -217,17 +218,20 @@ async function importData(file: File): Promise<void> {
     const imported = data.services;
     await editServices((all) => void all.splice(0, all.length, ...imported));
   }
+  if (Array.isArray(data.falsePositives)) {
+    await editTrustedSites(() => readTrustedSites(data.falsePositives));
+  }
+  // Last, because another language reloads the page.
   if (data.settings && typeof data.settings === 'object') {
     const settings = { ...data.settings };
     if (typeof settings.listsBaseUrl !== 'string' || !settings.listsBaseUrl.startsWith('https://')) delete settings.listsBaseUrl;
     await saveSettings(settings);
   }
-  if (Array.isArray(data.falsePositives)) {
-    await editTrustedSites(() => readTrustedSites(data.falsePositives));
-  }
 }
 
 async function main(): Promise<void> {
+  await initPage();
+  initLanguage($('language'));
   await Promise.all([loadSettings(), renderTrustedSites()]);
   await initView($('view'), () => renderServices());
   initCalibration();

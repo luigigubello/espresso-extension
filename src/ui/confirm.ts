@@ -1,14 +1,18 @@
 import { t } from '../shared/i18n.ts';
 import { send } from '../shared/messages.ts';
-import { $ } from './common.ts';
+import { $, initPage } from './common.ts';
 
 const params = new URLSearchParams(location.search);
 const host = (params.get('host') ?? '').toLowerCase();
 const tabId = Number(params.get('tab'));
 const frameHost = (params.get('frame') ?? '').toLowerCase() || null;
-$('host').textContent = host || t('missing');
-$('frame').hidden = !frameHost;
-$('frame-host').textContent = frameHost;
+
+async function main(): Promise<void> {
+  await initPage();
+  $('host').textContent = host || t('missing');
+  $('frame').hidden = !frameHost;
+  $('frame-host').textContent = frameHost;
+}
 
 $('confirm').addEventListener('click', async () => {
   if (![host, frameHost ?? host].every((h) => /^[a-z0-9.-]+$/.test(h))) {
@@ -25,3 +29,5 @@ $('confirm').addEventListener('click', async () => {
 });
 
 $('cancel').addEventListener('click', () => window.close());
+
+main();

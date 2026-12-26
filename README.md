@@ -121,7 +121,7 @@ Dependencies are for development only (esbuild, TypeScript, type definitions, pl
 
 ### Languages
 
-The interface is in English and Italian and follows the language of the browser. All texts are in `static/_locales/<language>/messages.json`. To add a language, copy the `en` folder, translate the messages and keep `$1`, `$2`…: `./dev check` finds what is missing.
+The interface is in Italian if the browser is, otherwise in English; a small switch on the welcome page and in the settings changes it. All texts are in `static/_locales/<language>/messages.json`. To add a language, copy the `en` folder, translate the messages, keep `$1`, `$2`… and add it to `LANGUAGES` in `src/shared/i18n.ts`: `./dev check` finds what is missing. The name and the description of the extension always follow the browser.
 
 ### Lists (`lists` branch)
 
