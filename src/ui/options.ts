@@ -1,3 +1,4 @@
+import { errorText, t } from '../shared/i18n.ts';
 import { send } from '../shared/messages.ts';
 import {
   editServices,
@@ -13,7 +14,7 @@ import type { ProtectedService, Settings, VisualReference } from '../shared/type
 import { initCalibration } from './calibrate.ts';
 import { $, el } from './common.ts';
 import { renderModeChoice } from './mode.ts';
-import { download, runPages } from './pages.ts';
+import { download, layouts, runPages } from './pages.ts';
 import { initView } from './view.ts';
 
 const BOOL_KEYS = [
@@ -49,7 +50,7 @@ async function storeSettings(): Promise<void> {
   const url = ($('listsBaseUrl') as HTMLInputElement).value.trim();
   if (url.startsWith('https://')) patch.listsBaseUrl = url;
   await saveSettings(patch);
-  $('settings-status').textContent = 'Saved.';
+  $('settings-status').textContent = t('saved');
 }
 
 /** True while a service has changes that were not saved. */
@@ -75,7 +76,7 @@ function serviceCard(svc: ProtectedService): HTMLElement {
 
   const refs = el('table');
   for (const r of svc.references) {
-    const del = el('button', { className: 'secondary', textContent: 'Delete' });
+    const del = el('button', { className: 'secondary', textContent: t('delete') });
     del.addEventListener('click', async () => {
       await edit((s) => (s.references = s.references.filter((x) => x.id !== r.id)));
       await renderServices();
@@ -85,13 +86,13 @@ function serviceCard(svc: ProtectedService): HTMLElement {
         'tr',
         {},
         el('td', {}, el('code', { textContent: r.sourceUrl })),
-        el('td', { className: 'muted', textContent: `${new Date(r.capturedAt).toLocaleString()} · ${r.viewport.width < 600 ? 'phone layout' : 'computer layout'}${r.passwordStep ? ', password page' : ''}, ${Math.round(r.viewport.width)}×${Math.round(r.viewport.height)}` }),
+        el('td', { className: 'muted', textContent: `${new Date(r.capturedAt).toLocaleString()} · ${t('layout', t(r.viewport.width < 600 ? 'phone' : 'computer'))}${r.passwordStep ? `, ${t('passwordPage')}` : ''}, ${Math.round(r.viewport.width)}×${Math.round(r.viewport.height)}` }),
         el('td', {}, del),
       ),
     );
   }
 
-  const save = el('button', { textContent: 'Save' });
+  const save = el('button', { textContent: t('save') });
   save.addEventListener('click', async () => {
     await edit((s) => {
       s.name = name.value.trim() || s.name;
@@ -110,15 +111,15 @@ function serviceCard(svc: ProtectedService): HTMLElement {
       'div',
       {},
       el('h3', { textContent: svc.name }),
-      el('span', { className: 'muted', textContent: `${svc.references.length} reference(s) saved on this device${svc.builtin ? ', plus the built-in ones for desktop and phone' : ''}` }),
+      el('span', { className: 'muted', textContent: t(svc.builtin ? 'referencesBuiltin' : 'referencesSaved', svc.references.length) }),
     ),
-    svc.builtin ? '' : el('label', { textContent: 'Name' }),
+    svc.builtin ? '' : el('label', { textContent: t('name') }),
     svc.builtin ? '' : name,
-    el('label', { textContent: 'Legitimate login hosts (one per line)' }),
+    el('label', { textContent: t('loginHosts') }),
     domains,
-    el('label', { textContent: 'Brand keywords (comma separated)' }),
+    el('label', { textContent: t('brandKeywords') }),
     keywords,
-    svc.references.length ? refs : el('p', { className: 'muted', textContent: 'Nothing saved on this device yet. Visit the official login page, or save it from the popup.' }),
+    svc.references.length ? refs : el('p', { className: 'muted', textContent: t('noReferences') }),
     row,
   );
 }
@@ -127,9 +128,9 @@ function serviceCard(svc: ProtectedService): HTMLElement {
 function simpleCard(svc: ProtectedService): HTMLElement {
   const has = (match: (r: VisualReference) => boolean) => svc.references.some(match);
   const known: Array<[string, boolean]> = [
-    ['computer', svc.builtin || has((r) => !r.passwordStep && r.viewport.width >= 600)],
-    ['phone', svc.builtin || has((r) => !r.passwordStep && r.viewport.width < 600)],
-    ['password page', has((r) => !!r.passwordStep)],
+    [t('computer'), svc.builtin || has((r) => !r.passwordStep && r.viewport.width >= 600)],
+    [t('phone'), svc.builtin || has((r) => !r.passwordStep && r.viewport.width < 600)],
+    [t('passwordPage'), has((r) => !!r.passwordStep)],
   ];
   const card = el(
     'div',
@@ -142,9 +143,9 @@ function simpleCard(svc: ProtectedService): HTMLElement {
 }
 
 function removeButton(svc: ProtectedService): HTMLElement {
-  const remove = el('button', { className: 'secondary', textContent: 'Remove' });
+  const remove = el('button', { className: 'secondary', textContent: t('remove') });
   remove.addEventListener('click', async () => {
-    if (!confirm(`Stop protecting ${svc.name}?`)) return;
+    if (!confirm(t('stopProtecting', svc.name))) return;
     await editServices((all) => void all.splice(0, all.length, ...all.filter((s) => s.id !== svc.id)));
     await renderServices();
   });
@@ -165,7 +166,7 @@ async function learnLogins(): Promise<void> {
     button: $('learn') as HTMLButtonElement,
     log: $('learn-log'),
     request: (url, phone) => ({ type: 'learn-login', url, phone }),
-    describe: (done) => `saved as ${done[0]!.response.message}, ${done.map((d) => d.layout).join(' and ')} layout`,
+    describe: (done) => t('savedAs', done[0]!.response.message ?? '', layouts(done)),
   });
   box.value = failed.join('\n'); // ready to try again
   if (!editing) await renderServices();
@@ -175,23 +176,23 @@ async function renderTrustedSites(): Promise<void> {
   const list = await getTrustedSites();
   const box = $('false-positives');
   if (!list.length) {
-    box.replaceChildren(el('p', { className: 'muted', textContent: 'None.' }));
+    box.replaceChildren(el('p', { className: 'muted', textContent: t('none') }));
     return;
   }
   const table = el('table');
   for (const site of list) {
-    const del = el('button', { className: 'secondary', textContent: 'Remove' });
+    const del = el('button', { className: 'secondary', textContent: t('remove') });
     del.addEventListener('click', async () => {
       await stopTrusting(site.key);
       await renderTrustedSites();
     });
     const reasons = site.findings.filter((f) => f.weight > 0);
     const cell = el('td', {}, el('code', { textContent: site.key }));
-    if (site.trustedAt) cell.append(el('div', { className: 'muted', textContent: `Since ${new Date(site.trustedAt).toLocaleDateString()}` }));
+    if (site.trustedAt) cell.append(el('div', { className: 'muted', textContent: t('since', new Date(site.trustedAt).toLocaleDateString()) }));
     if (reasons.length) {
       cell.append(
-        el('div', { className: 'muted simple-only', textContent: `Espresso had noticed: ${reasons[0]!.plain}` }),
-        el('div', { className: 'muted advanced-only', textContent: `Score ${site.score}: ${reasons.map((f) => `${f.id} +${f.weight}`).join(', ')}` }),
+        el('div', { className: 'muted simple-only', textContent: t('hadNoticed', reasons[0]!.plain) }),
+        el('div', { className: 'muted advanced-only', textContent: t('scoreReasons', site.score ?? '–', reasons.map((f) => `${f.id} +${f.weight}`).join(', ')) }),
       );
     }
     table.append(el('tr', {}, cell, el('td', {}, del)));
@@ -211,7 +212,7 @@ async function exportData(): Promise<void> {
 
 async function importData(file: File): Promise<void> {
   const data = JSON.parse(await file.text());
-  if (data?.format !== 'espresso-backup/1') throw new Error('Not an Espresso backup file.');
+  if (data?.format !== 'espresso-backup/1') throw new Error(t('notABackup'));
   if (Array.isArray(data.services)) {
     const imported = data.services;
     await editServices((all) => void all.splice(0, all.length, ...imported));
@@ -230,14 +231,14 @@ async function main(): Promise<void> {
   await Promise.all([loadSettings(), renderTrustedSites()]);
   await initView($('view'), () => renderServices());
   initCalibration();
-  $('save-settings').addEventListener('click', () => storeSettings().catch((e) => ($('settings-status').textContent = String(e))));
+  $('save-settings').addEventListener('click', () => storeSettings().catch((e) => ($('settings-status').textContent = errorText(e))));
   $('update-lists').addEventListener('click', async () => {
-    $('settings-status').textContent = 'Updating…';
+    $('settings-status').textContent = t('updating');
     const res = await send({ type: 'update-lists' });
-    $('settings-status').textContent = res.ok ? (res.message ?? 'Done.') : `Error: ${res.error}`;
+    $('settings-status').textContent = res.ok ? (res.message ?? t('done')) : t('errorWith', res.error);
   });
   $('learn').addEventListener('click', () => {
-    learnLogins().catch((e) => $('learn-log').replaceChildren(el('li', { textContent: `Error: ${e instanceof Error ? e.message : String(e)}` })));
+    learnLogins().catch((e) => $('learn-log').replaceChildren(el('li', { textContent: errorText(e) })));
   });
   // The popup opens this page with the address of the current tab.
   const proposed = new URLSearchParams(location.hash.slice(1)).get('login');
@@ -256,10 +257,10 @@ async function main(): Promise<void> {
     if (!file) return;
     try {
       await importData(file);
-      $('backup-status').textContent = 'Imported.';
+      $('backup-status').textContent = t('imported');
       await Promise.all([loadSettings(), renderServices(), renderTrustedSites()]);
     } catch (err) {
-      $('backup-status').textContent = `Error: ${err instanceof Error ? err.message : String(err)}`;
+      $('backup-status').textContent = errorText(err);
     }
   });
 }

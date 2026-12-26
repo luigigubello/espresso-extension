@@ -3,97 +3,97 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Espresso settings</title>
+  <title data-i18n="settingsTitle"></title>
   <link rel="stylesheet" href="ui.css">
 </head>
 <body class="settings">
 <header class="top">
   <img src="../icons/48.png" alt="" width="36" height="36">
-  <h1>Espresso settings</h1>
+  <h1 data-i18n="settingsTitle"></h1>
   <div id="view"></div>
 </header>
 <nav class="toc">
-  <a href="#protection">Protection mode</a>
-  <a href="#detection" class="advanced-only">Detection</a>
-  <a href="#logins">Protected logins</a>
-  <a href="#trusted">Sites you trust</a>
-  <a href="#calibration" class="advanced-only">Calibration</a>
-  <a href="#backup">Backup</a>
+  <a href="#protection" data-i18n="protectionMode"></a>
+  <a href="#detection" class="advanced-only" data-i18n="detection"></a>
+  <a href="#logins" data-i18n="protectedLogins"></a>
+  <a href="#trusted" data-i18n="trustedSites"></a>
+  <a href="#calibration" class="advanced-only" data-i18n="calibration"></a>
+  <a href="#backup" data-i18n="backup"></a>
 </nav>
 <main>
   <section class="card" id="protection">
-    <h2>Protection mode</h2>
+    <h2 data-i18n="protectionMode"></h2>
     <div id="mode"></div>
     <fieldset id="enhanced-options" class="advanced-only">
-      <legend>Requests in enhanced mode</legend>
-      <label class="inline"><input type="checkbox" id="rdap"> Look up the registration date via RDAP</label>
-      <label class="inline"><input type="checkbox" id="certificateTransparency"> Fall back to the first certificate (crt.sh, Cert Spotter) when RDAP has no date</label>
-      <label class="inline"><input type="checkbox" id="fetchExternalScripts"> Re-download the scripts of login pages to inspect them</label>
-      <label class="inline"><input type="checkbox" id="disableListUpdates"> Do not download the daily lists (popular sites, phishing feed)</label>
-      <p class="muted">Lookups only run on pages with a login form that are not official or very popular domains, and results are cached for 7 days. Press Save below to apply.</p>
+      <legend data-i18n="enhancedRequests"></legend>
+      <label class="inline"><input type="checkbox" id="rdap"><span data-i18n="optRdap"></span></label>
+      <label class="inline"><input type="checkbox" id="certificateTransparency"><span data-i18n="optCt"></span></label>
+      <label class="inline"><input type="checkbox" id="fetchExternalScripts"><span data-i18n="optScripts"></span></label>
+      <label class="inline"><input type="checkbox" id="disableListUpdates"><span data-i18n="optNoLists"></span></label>
+      <p class="muted" data-i18n="lookupsNote"></p>
     </fieldset>
   </section>
 
   <section class="card advanced-only" id="detection">
-    <h2>Detection</h2>
-    <label class="inline"><input type="checkbox" id="visualMatching"> Compare screenshots of login pages with the saved references</label>
-    <label class="inline"><input type="checkbox" id="autoEnrollReferences"> Save references automatically when I visit an official login page</label>
+    <h2 data-i18n="detection"></h2>
+    <label class="inline"><input type="checkbox" id="visualMatching"><span data-i18n="optVisual"></span></label>
+    <label class="inline"><input type="checkbox" id="autoEnrollReferences"><span data-i18n="optEnroll"></span></label>
     <div class="fields">
-      <div><label for="visualThreshold">Visual similarity (0.5–1)</label><input type="number" id="visualThreshold" min="0.5" max="1" step="0.01"></div>
-      <div><label for="suspiciousScore">Score for "suspicious"</label><input type="number" id="suspiciousScore" min="1" max="500"></div>
-      <div><label for="dangerousScore">Score for "phishing"</label><input type="number" id="dangerousScore" min="1" max="500"></div>
+      <div><label for="visualThreshold" data-i18n="optThreshold"></label><input type="number" id="visualThreshold" min="0.5" max="1" step="0.01"></div>
+      <div><label for="suspiciousScore" data-i18n="optSuspicious"></label><input type="number" id="suspiciousScore" min="1" max="500"></div>
+      <div><label for="dangerousScore" data-i18n="optDangerous"></label><input type="number" id="dangerousScore" min="1" max="500"></div>
     </div>
-    <label for="listsBaseUrl">Lists URL</label>
+    <label for="listsBaseUrl" data-i18n="optListsUrl"></label>
     <input type="url" id="listsBaseUrl">
     <div class="row">
-      <button id="save-settings">Save</button>
-      <button id="update-lists" class="secondary">Update lists now</button>
+      <button id="save-settings" data-i18n="save"></button>
+      <button id="update-lists" class="secondary" data-i18n="updateLists"></button>
       <span id="settings-status" class="status"></span>
     </div>
   </section>
 
   <section class="card" id="logins">
-    <h2>Protected logins</h2>
-    <p>Espresso knows how these login pages look, and warns you when another site copies them.</p>
+    <h2 data-i18n="protectedLogins"></h2>
+    <p data-i18n="loginsText"></p>
     <div id="services"></div>
-    <h3 id="add">Add login pages</h3>
-    <p class="muted">Your bank, your company, any site you want to protect. Paste the addresses from your bookmarks or type them, never from a link in a message.</p>
-    <label for="new-urls">Addresses of the login pages (one per line)</label>
+    <h3 id="add" data-i18n="addLogins"></h3>
+    <p class="muted" data-i18n="addLoginsText"></p>
+    <label for="new-urls" data-i18n="addLoginsLabel"></label>
     <textarea id="new-urls" inputmode="url" spellcheck="false" placeholder="https://"></textarea>
-    <div class="row"><button id="learn">Open and learn</button></div>
+    <div class="row"><button id="learn" data-i18n="openAndLearn"></button></div>
     <ul id="learn-log" class="log"></ul>
     <details class="help">
-      <summary>What happens next?</summary>
-      <p class="muted">Each page opens in a small window twice, as wide as a computer and as a phone, and closes by itself. If a cookie notice covers the form, close it. You must be signed out of those sites. If a site asks for the password on a second page, Espresso learns that page the next time you sign in.</p>
+      <summary data-i18n="whatNext"></summary>
+      <p class="muted" data-i18n="whatNextText"></p>
     </details>
   </section>
 
   <section class="card" id="trusted">
-    <h2>Sites you trust</h2>
-    <p>Espresso shows no warnings on these sites, because you said that the warning was a false alarm. The warning comes back if one of them is reported as phishing later.</p>
+    <h2 data-i18n="trustedSites"></h2>
+    <p data-i18n="trustedText"></p>
     <div id="false-positives"></div>
   </section>
 
   <section class="card advanced-only" id="calibration">
-    <h2>Calibration</h2>
-    <p class="muted">Opens genuine login pages and measures them as if Espresso had never seen them, even if they are protected. A score above the thresholds would be a false alarm. Nothing is saved. The most useful pages are those of small sites that you use, because popular ones start with an advantage.</p>
-    <label for="calibrate-urls">Genuine login pages (one per line)</label>
+    <h2 data-i18n="calibration"></h2>
+    <p class="muted" data-i18n="calibrationText"></p>
+    <label for="calibrate-urls" data-i18n="calibrationLabel"></label>
     <textarea id="calibrate-urls" inputmode="url" spellcheck="false" placeholder="https://"></textarea>
     <div class="row">
-      <button id="calibrate">Open and measure</button>
-      <button id="calibrate-examples" class="secondary">Use a list of examples</button>
-      <button id="calibrate-export" class="secondary" disabled>Export report</button>
+      <button id="calibrate" data-i18n="openAndMeasure"></button>
+      <button id="calibrate-examples" class="secondary" data-i18n="useExamples"></button>
+      <button id="calibrate-export" class="secondary" disabled data-i18n="exportReport"></button>
     </div>
     <p id="calibrate-summary"></p>
     <ul id="calibrate-log" class="log"></ul>
   </section>
 
   <section class="card" id="backup">
-    <h2>Backup</h2>
-    <p>Save your settings and protected logins to a file, or bring them to another device.</p>
+    <h2 data-i18n="backup"></h2>
+    <p data-i18n="backupText"></p>
     <div class="row">
-      <button id="export" class="secondary">Export</button>
-      <label class="button secondary"><input type="file" id="import" accept="application/json">Import…</label>
+      <button id="export" class="secondary" data-i18n="export"></button>
+      <label class="button secondary"><input type="file" id="import" accept="application/json"><span data-i18n="import"></span></label>
       <span id="backup-status" class="status"></span>
     </div>
   </section>

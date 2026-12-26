@@ -22,10 +22,11 @@ const GECKO_ID = 'espresso@gubello.me';
 function manifest(browser) {
   const base = {
     manifest_version: 3,
-    name: 'Espresso Anti-Phishing',
+    default_locale: 'en',
+    name: '__MSG_extName__',
     short_name: 'Espresso',
     version: pkg.version,
-    description: pkg.description,
+    description: '__MSG_extDescription__',
     icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
     permissions: ['storage', 'unlimitedStorage', 'alarms', 'webRequest', 'activeTab'],
     host_permissions: ['<all_urls>'],
@@ -45,6 +46,8 @@ function manifest(browser) {
         match_origin_as_fallback: true,
       },
     ],
+    // For our own pages and the background. connect-src has to stay open: scripts
+    // are downloaded from the sites being analysed (see src/background/net.ts).
     content_security_policy: {
       extension_pages: [
         "default-src 'none'",

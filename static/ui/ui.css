@@ -39,7 +39,7 @@ details.card:not([open]) > summary { margin-bottom: 0; border-bottom: 0; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 
 /* Settings: header and menu stay in view. */
-.settings { display: grid; grid-template-columns: 190px minmax(0, 720px); gap: 20px; justify-content: center; align-items: start; padding: 20px 24px 64px; }
+.settings { display: grid; grid-template-columns: 206px minmax(0, 720px); gap: 20px; justify-content: center; align-items: start; padding: 20px 24px 64px; }
 .settings .top { grid-column: 1 / -1; position: sticky; top: 12px; z-index: 1; }
 .settings .card { scroll-margin-top: 90px; }
 .toc { display: grid; gap: 2px; position: sticky; top: 90px; background: var(--card); border: var(--outline); border-radius: var(--radius); padding: 8px; box-shadow: var(--shadow); }
@@ -102,7 +102,7 @@ legend { font-weight: 700; padding: 0 6px; margin-left: -6px; }
 .advice.suspicious { background: var(--warn); } .advice.suspicious::before { color: var(--warn); content: "?"; }
 .advice.unknown { background: var(--unknown); } .advice.unknown::before { color: var(--unknown); content: "–"; }
 .advice.safe { background: var(--ok); } .advice.safe::before { color: var(--ok); content: "✓"; }
-.host { word-break: break-all; }
+.host { overflow-wrap: anywhere; }
 .level { display: inline-block; padding: 2px 10px; border-radius: 99px; color: #fff; font-weight: 700; margin-right: 6px; }
 .level.dangerous { background: var(--danger); } .level.suspicious { background: var(--warn); } .level.safe { background: var(--ok); } .level.unknown { background: var(--unknown); }
 .findings { list-style: none; padding: 0; display: grid; }

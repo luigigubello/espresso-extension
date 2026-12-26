@@ -119,6 +119,10 @@ Dependencies are for development only (esbuild, TypeScript, type definitions, pl
 - **Firefox for Android**: a signed build from AMO, or `web-ext run -t firefox-android` over adb. The latter is the one task that needs a tool on the host, because Docker Desktop cannot reach USB devices.
 - **Vivaldi for Android**: install from the Chrome Web Store once published. Not every desktop API behaves the same on mobile: test the screenshot path in particular.
 
+### Languages
+
+The interface is in English and Italian and follows the language of the browser. All texts are in `static/_locales/<language>/messages.json`. To add a language, copy the `en` folder, translate the messages and keep `$1`, `$2`…: `./dev check` finds what is missing.
+
 ### Lists (`lists` branch)
 
 `.github/workflows/lists.yml` runs daily and builds `psl.dat`, `tranco.txt`, `feed.txt` and `manifest.json` (with SHA-256 checksums). It force-pushes them as a single orphan commit to the `lists` branch, so the repository history does not grow.
@@ -153,7 +157,6 @@ Notes:
 - Text rendered as images is not read (would need OCR).
 - AiTM reverse proxies serve the real Microsoft page: the visual match and the brand-assets check catch them, the content heuristics alone do not.
 - No WHOIS fallback for TLDs without RDAP (port 43 is not reachable from an extension).
-- UI strings are English only; `_locales` (i18n) is still to do.
 
 ## License
 

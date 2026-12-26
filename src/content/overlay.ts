@@ -2,6 +2,8 @@
 // root, so page scripts and styles cannot read or restyle it. The page can
 // still remove the host element: it is put back.
 
+import { t } from '../shared/i18n.ts';
+
 /** "!important" inside a shadow root wins over the style sheets and the style attribute of the page. */
 const BASE_STYLE = `
 :host { all: initial !important; display: block !important; }
@@ -83,7 +85,7 @@ export function button(label: string, className: string, onClick: () => void): H
 }
 
 export function leaveButton(): HTMLButtonElement {
-  return button('Leave this page', 'primary', () => {
+  return button(t('leavePage'), 'primary', () => {
     if (history.length > 1) history.back();
     else location.replace('about:blank');
   });

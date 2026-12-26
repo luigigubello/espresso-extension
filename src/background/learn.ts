@@ -2,6 +2,7 @@
 // user saves the current page, and by itself when the user signs in as usual.
 
 import { hostnameOf, matchesAny } from '../shared/hostname.ts';
+import { t } from '../shared/i18n.ts';
 import { legitServicesFor } from '../shared/scoring.ts';
 import { addHosts, addService, serviceNameFor } from '../shared/services.ts';
 import { editServices, getLoginFrameIds, getServices, getVerdict } from '../shared/storage.ts';
@@ -51,10 +52,10 @@ export async function learnLogin(address: string, phone: boolean): Promise<strin
   const { tabId, close } = await openPage(address, phone ? PHONE : DESKTOP);
   try {
     const capture = await waitForLogin(tabId);
-    if (phone && capture.viewport.width >= 600) throw new Error('The window could not be made as narrow as a phone.');
+    if (phone && capture.viewport.width >= 600) throw new Error(t('errNarrow'));
     const url = (await chrome.tabs.get(tabId)).url ?? address;
     const host = hostnameOf(url);
-    if (!host) throw new Error('This is not a web page.');
+    if (!host) throw new Error(t('errNotAPage'));
     await refuseSuspicious(tabId, host);
     const { registrableDomain, publicSuffix } = await suffixInfo(host);
     const hosts = await loginHosts(tabId, host, capture);
@@ -85,7 +86,7 @@ async function openPage(url: string, size: { width: number; height: number }): P
   // Android has no windows: there the page opens in a tab, with the phone layout.
   const window = await chrome.windows?.create({ url, type: 'popup', focused: true, ...size }).catch(() => undefined);
   const tabId = window?.tabs?.[0]?.id ?? (await chrome.tabs.create({ url })).id;
-  if (tabId === undefined) throw new Error('The page could not be opened.');
+  if (tabId === undefined) throw new Error(t('errNotOpened'));
   return { tabId, close: () => chrome.tabs.remove(tabId).catch(() => {}) };
 }
 
@@ -97,7 +98,7 @@ async function waitForLogin(tabId: number): Promise<CaptureResult> {
   while (Date.now() < deadline) {
     await sleep(700);
     const tab = await chrome.tabs.get(tabId).catch(() => null);
-    if (!tab) throw new Error('The window was closed before the login form appeared.');
+    if (!tab) throw new Error(t('errClosed'));
     const frameIds = await getLoginFrameIds(tabId);
     const field = tab.status === 'complete' ? (await locateLogins(tabId, frameIds))[0] : null;
     covered = !!field?.covered;
@@ -110,8 +111,8 @@ async function waitForLogin(tabId: number): Promise<CaptureResult> {
   }
   throw new Error(
     covered
-      ? 'Something covers the login form, maybe a cookie notice. Try again and close it when the page opens.'
-      : 'No login form appeared. If you are already signed in, sign out and try again.',
+      ? t('errCovered')
+      : t('errNoForm'),
   );
 }
 
@@ -123,7 +124,7 @@ async function waitForVerdict(tabId: number, timeout: number): Promise<Verdict> 
     await sleep(300);
     verdict = await getVerdict(tabId);
   }
-  if (!verdict) throw new Error('The page could not be checked.');
+  if (!verdict) throw new Error(t('errNotChecked'));
   return verdict;
 }
 
@@ -134,7 +135,7 @@ export async function measureLogin(address: string, phone: boolean): Promise<Sam
   try {
     const capture = await waitForLogin(tabId);
     const verdict = await waitForVerdict(tabId, MEASURE_TIMEOUT);
-    if (verdict.pending) throw new Error('The lookups took too long.');
+    if (verdict.pending) throw new Error(t('errLookups'));
     const others = (await getServices()).filter((s) => !matchesAny(verdict.hostname, s.legitDomains));
     const closest = bestVisualMatch(capture.print, others, 0);
     const { origin, pathname } = new URL(verdict.url);
@@ -158,7 +159,7 @@ export async function measureLogin(address: string, phone: boolean): Promise<Sam
 async function refuseSuspicious(tabId: number, host: string): Promise<void> {
   const verdict = await waitForVerdict(tabId, VERDICT_TIMEOUT);
   if (verdict.level === 'suspicious' || verdict.level === 'dangerous') {
-    throw new Error(`${host} looks suspicious, so it was not saved. If you are sure that it is genuine, open it and save it from the toolbar popup.`);
+    throw new Error(t('errSuspicious', host));
   }
 }
 
@@ -171,9 +172,9 @@ export async function saveReferenceFromTab(
 ): Promise<string> {
   const url = (await chrome.tabs.get(tabId)).url ?? '';
   const host = hostnameOf(url);
-  if (!host) throw new Error('This page cannot be saved as a reference.');
+  if (!host) throw new Error(t('errCannotSave'));
   const [capture] = await captureLogins(tabId, await getLoginFrameIds(tabId));
-  if (!capture) throw new Error('No visible login field on this page, or the screenshot failed.');
+  if (!capture) throw new Error(t('errNoField'));
 
   const hosts = await loginHosts(tabId, host, capture);
   return editServices((services) => {
@@ -183,10 +184,10 @@ export async function saveReferenceFromTab(
     if (!service.legitDomains.length) addHosts(service, [host]);
     // Otherwise the page just saved would be reported as an imitation of itself.
     if (!matchesAny(host, service.legitDomains)) {
-      throw new Error(`${host} is not among the login hosts of ${service.name}. Add it only if this is really its official login page.`);
+      throw new Error(t('errNotLoginHost', host, service.name));
     }
     addHosts(service, hosts);
     addCapture(service, capture, url);
-    return `Saved for ${service.name}.`;
+    return t('savedFor', service.name);
   });
 }

@@ -31,6 +31,8 @@ files.set('/cross.js', KIT_JS);
 export const hits = new Map<string, number>();
 
 let server: Server;
+/** A test file can change it before the browser starts. */
+export const launch = { language: 'en' };
 export let base: string;
 export let context: BrowserContext;
 export let worker: Worker;
@@ -57,6 +59,7 @@ before(async () => {
 
   context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'espresso-')), {
     viewport: null, // real window sizes: the extension opens a narrow window to see the phone layout
+    env: { ...process.env, LANGUAGE: launch.language } as Record<string, string>,
     channel: 'chromium', // full Chromium in new headless mode, which supports extensions
     // Chromium's own sandbox needs privileges that the container does not have.
     args: ['--no-sandbox', `--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`, '--host-resolver-rules=MAP *.test 127.0.0.1'],

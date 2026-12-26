@@ -13,38 +13,38 @@
   <div id="view"></div>
 </header>
 <main>
-  <section id="verdict" class="card"><span class="muted">Loading…</span></section>
+  <section id="verdict" class="card"><span class="muted" data-i18n="loading"></span></section>
 
   <section class="card advanced-only">
-    <h2>Protection mode</h2>
+    <h2 data-i18n="protectionMode"></h2>
     <div id="mode" class="split"></div>
   </section>
 
   <details class="card advanced-only" id="save-ref">
-    <summary>Protect this login</summary>
+    <summary data-i18n="protectThis"></summary>
     <div class="stack">
-      <p class="muted">Use it on the real login page of a service. Lookalike pages on other domains will then be flagged.</p>
-      <button id="learn" class="wide">Learn computer and phone layout</button>
-      <p class="muted">Or save only what is on screen now, for example the page that asks for the password:</p>
-      <p id="save-warning" class="warning" hidden>Espresso finds this page suspicious. Save it only if you are sure that it is the real login page.</p>
-      <label for="service">Service</label>
+      <p class="muted" data-i18n="protectHelp"></p>
+      <button id="learn" class="wide" data-i18n="learnLayouts"></button>
+      <p class="muted" data-i18n="orSaveScreen"></p>
+      <p id="save-warning" class="warning" hidden data-i18n="saveWarning"></p>
+      <label for="service" data-i18n="service"></label>
       <select id="service"></select>
       <div id="new-service">
-        <label for="service-name">Name of the new service</label>
-        <input id="service-name" type="text" placeholder="e.g. Poste Italiane">
+        <label for="service-name" data-i18n="newServiceName"></label>
+        <input id="service-name" type="text" data-i18n-placeholder="servicePlaceholder">
       </div>
-      <label for="domains">Legitimate login hosts (one per line)</label>
+      <label for="domains" data-i18n="loginHosts"></label>
       <textarea id="domains"></textarea>
-      <button id="save" class="secondary wide">Save screenshot</button>
+      <button id="save" class="secondary wide" data-i18n="saveScreenshot"></button>
       <div id="save-status" class="status"></div>
     </div>
   </details>
 
-  <button id="protect" class="wide simple-only" hidden>Protect this login from copies</button>
-  <button id="untrust" class="secondary wide" hidden>Stop trusting this site</button>
+  <button id="protect" class="wide simple-only" hidden data-i18n="protectFromCopies"></button>
+  <button id="untrust" class="secondary wide" hidden data-i18n="stopTrusting"></button>
   <div class="split">
-    <button id="reanalyze" class="secondary">Analyze again</button>
-    <button id="options" class="secondary">Settings</button>
+    <button id="reanalyze" class="secondary" data-i18n="analyzeAgain"></button>
+    <button id="options" class="secondary" data-i18n="settings"></button>
   </div>
 </main>
 <script src="popup.js"></script>

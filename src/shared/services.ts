@@ -1,6 +1,7 @@
 // Adding protected services. Pure, used by the background and by the settings.
 
 import { hostnameOf } from './hostname.ts';
+import { t } from './i18n.ts';
 import type { ProtectedService } from './types.ts';
 
 /** Accepts what people paste: a full address or just a hostname. */
@@ -23,7 +24,7 @@ export function serviceNameFor(registrableDomain: string, publicSuffix: string):
  */
 export function addService(services: ProtectedService[], serviceName: string, hosts: readonly string[]): ProtectedService {
   const name = serviceName.trim().slice(0, 60);
-  if (!name) throw new Error('Service name is required.');
+  if (!name) throw new Error(t('errNoName'));
   let service = services.find((s) => s.name.toLowerCase() === name.toLowerCase());
   if (!service) {
     service = {

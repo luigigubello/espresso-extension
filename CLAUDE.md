@@ -66,7 +66,7 @@ Detection
 - Every built-in service needs references for both the desktop and the phone layout in `data/builtin-references.json`. To create them, use **Open and learn** in the settings and copy `print` from the exported backup.
 - Missing data is not suspicious. A TLD without RDAP or a lookup that fails adds no points.
 - The age of a domain under a shared platform (private section of the Public Suffix List) means nothing: do not look it up.
-- Every new signal needs a finding with a stable `id`, a `plain` text for the banner and the simple view that a non-technical user understands, a `message` with the details, and tests for both a page that triggers it and one that does not.
+- Every new signal needs a finding with a stable `id`, a `plain` text for the banner and the simple view that a non-technical user understands, a `message` with the details (`fName` and `fNameDetails` in the locale files), and tests for both a page that triggers it and one that does not.
 
 GitHub Actions
 - Actions are pinned to a commit SHA with the version in a comment.
@@ -74,7 +74,7 @@ GitHub Actions
 
 ## Code conventions
 
-- Code, comments, UI strings and docs are in English.
+- Code, comments and docs are in English. Texts for the user are in `static/_locales/{en,it}/messages.json`, never in the code: `t('key', …)` from `src/shared/i18n.ts`, or `data-i18n` in the HTML. Add each one in both languages; `test/i18n.test.ts` checks it.
 - Node runs the TypeScript tests directly by stripping types: import with the `.ts` extension, use `import type` for types, no enums, namespaces or constructor parameter properties.
 - UI style (`static/ui/ui.css`): light only, coffee colours from the variables in `:root`, sections as windows (`.card` with an `h2`), one caramel button for the main action and `secondary` for the others. Containers space their children with `gap`; inside `<details>` use a `.stack`, because `gap` does not reach its content. The banner and the password question have their own copy of the style. System fonts only.
 - As few dependencies as possible, all of them for development only. Nothing from npm ships in the extension.
@@ -92,5 +92,5 @@ GitHub Actions
 - Never run against the live RDAP, crt.sh and Cert Spotter servers, in a real Firefox, or on Android. Only their parsers, the linter and Chromium have been exercised.
 - `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. `visualThreshold` was chosen on screenshots of the real Microsoft logins (0.89 or more between layouts and languages) against GitHub, GitLab, Google and synthetic logins (0.77 at most).
 - `cloudflareChallenge` is recorded in `navigation.ts` but not used in the score yet.
-- To do: translations (`_locales`), built-in references for the Microsoft password step and dark theme, signed list manifest.
+- To do: built-in references for the Microsoft password step and dark theme, signed list manifest.
 - To decide before publishing: final name, Firefox add-on ID (`GECKO_ID` in `scripts/build.mjs`), a phishing feed that may be redistributed (OpenPhish needs written permission, so `PHISHING_FEED_URL` in `lists.yml` is unset and the feed is empty), Firefox `data_collection_permissions`.

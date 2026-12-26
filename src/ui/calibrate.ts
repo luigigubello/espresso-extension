@@ -1,6 +1,7 @@
 // Calibration (advanced view): measures genuine login pages as if the extension
 // had never seen them. Whatever reaches a threshold would be a false alarm.
 
+import { errorText, t } from '../shared/i18n.ts';
 import type { Sample } from '../shared/types.ts';
 import { getSettings } from '../shared/storage.ts';
 import { $ } from './common.ts';
@@ -31,7 +32,7 @@ const EXAMPLES = [
 
 let samples: Sample[] = [];
 
-const describeSample = (s: Sample) => `score ${s.score}${s.closest ? `, ${Math.round(s.closest.similarity * 100)}% like ${s.closest.service}` : ''}`;
+const describeSample = (s: Sample) => t('score', s.score) + (s.closest ? `, ${t('sampleLike', Math.round(s.closest.similarity * 100), s.closest.service)}` : '');
 
 async function run(): Promise<void> {
   samples = [];
@@ -64,9 +65,8 @@ async function summarise(): Promise<void> {
   const top = samples.reduce((a, b) => (b.score > a.score ? b : a));
   const similar = samples.reduce((a, b) => ((b.closest?.similarity ?? 0) > (a.closest?.similarity ?? 0) ? b : a));
   $('calibrate-summary').textContent =
-    `${samples.length} pages measured, ${alarms.length} would raise a false alarm (score ${suspiciousScore} or more). ` +
-    `Highest score: ${top.score} (${top.host}). ` +
-    (similar.closest ? `Closest to another service: ${similar.host}, ${similar.closest.similarity.toFixed(2)} with ${similar.closest.service} (threshold ${visualThreshold}).` : '');
+    t('calibrationSummary', samples.length, alarms.length, suspiciousScore, top.score, top.host) +
+    (similar.closest ? ` ${t('calibrationClosest', similar.host, similar.closest.similarity.toFixed(2), similar.closest.service, visualThreshold)}` : '');
   ($('calibrate-export') as HTMLButtonElement).disabled = false;
 }
 
@@ -75,7 +75,7 @@ export function initCalibration(): void {
     ($('calibrate-urls') as HTMLTextAreaElement).value = EXAMPLES.join('\n');
   });
   $('calibrate').addEventListener('click', () => {
-    run().catch((e) => ($('calibrate-summary').textContent = `Error: ${e instanceof Error ? e.message : String(e)}`));
+    run().catch((e) => ($('calibrate-summary').textContent = errorText(e)));
   });
   $('calibrate-export').addEventListener('click', async () => {
     const { suspiciousScore, dangerousScore, visualThreshold } = await getSettings();

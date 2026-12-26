@@ -15,7 +15,7 @@
     "watch": "node scripts/build.mjs --watch",
     "package": "node scripts/build.mjs --zip",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
+    "test": "node --import ./test/setup.ts --test --test-reporter=spec \"test/**/*.test.ts\"",
     "e2e": "node --test --test-reporter=spec \"e2e/**/*.test.ts\"",
     "icons": "node scripts/make-icons.mjs",
     "lists": "node scripts/build-lists.mjs"

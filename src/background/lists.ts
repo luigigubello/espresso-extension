@@ -5,6 +5,7 @@
 import bundledPsl from '../../data/public_suffix_list.dat';
 import { BUILTIN_ALLOWLIST } from '../shared/defaults.ts';
 import { isListed, parseFeed, type PhishingFeed } from '../shared/feed.ts';
+import { t } from '../shared/i18n.ts';
 import { lookup, parsePsl, type PslRules, type SuffixResult } from '../shared/psl.ts';
 import { getSettings } from '../shared/storage.ts';
 import { fetchJson, fetchText } from './net.ts';
@@ -56,22 +57,22 @@ async function sha256Hex(text: string): Promise<string> {
 /** Downloads the lists if a newer version is published. Returns a status message. */
 export async function updateLists(): Promise<string> {
   const settings = await getSettings();
-  if (settings.localOnly) return 'Local only mode: lists are not downloaded.';
-  if (settings.disableListUpdates) return 'List updates are disabled.';
+  if (settings.localOnly) return t('listsLocalOnly');
+  if (settings.disableListUpdates) return t('listsDisabled');
   const base = settings.listsBaseUrl.endsWith('/') ? settings.listsBaseUrl : `${settings.listsBaseUrl}/`;
   const manifest = await fetchJson<RemoteManifest>(`${base}manifest.json`);
   const current = (await chrome.storage.local.get('listsGeneratedAt')).listsGeneratedAt as string | undefined;
-  if (current === manifest.generatedAt) return `Lists already up to date (${current}).`;
+  if (current === manifest.generatedAt) return t('listsCurrent', current);
 
   const updates: Record<string, string> = {};
   for (const name of ['psl', 'tranco', 'feed'] as const) {
     const file = manifest.files[name];
     if (!file) continue;
     const text = await fetchText(new URL(file.path, base).href, 30000, 20_000_000);
-    if ((await sha256Hex(text)) !== file.sha256) throw new Error(`Checksum mismatch for ${name}`);
+    if ((await sha256Hex(text)) !== file.sha256) throw new Error(t('listsChecksum', name));
     updates[`list:${name}`] = text;
   }
   await chrome.storage.local.set({ ...updates, listsGeneratedAt: manifest.generatedAt });
   psl = allowlist = feed = null; // reload lazily
-  return `Lists updated (${manifest.generatedAt}).`;
+  return t('listsUpdated', manifest.generatedAt);
 }

@@ -1,3 +1,4 @@
+import { t, type MessageKey } from '../shared/i18n.ts';
 import type { Verdict } from '../shared/types.ts';
 
 export function $(id: string): HTMLElement {
@@ -17,21 +18,26 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+// The pages have no text of their own. This runs before the script of the page.
+document.documentElement.lang = t('lang');
+for (const e of document.querySelectorAll<HTMLElement>('[data-i18n]')) e.textContent = t(e.dataset.i18n as MessageKey);
+for (const e of document.querySelectorAll<HTMLInputElement>('[data-i18n-placeholder]')) e.placeholder = t(e.dataset.i18nPlaceholder as MessageKey);
+
 const LABELS: Record<Verdict['level'], string> = {
-  dangerous: 'Probably phishing',
-  suspicious: 'Suspicious',
-  unknown: 'No strong signals',
-  safe: 'Nothing suspicious',
+  dangerous: t('levelDangerous'),
+  suspicious: t('levelSuspicious'),
+  unknown: t('levelUnknown'),
+  safe: t('levelSafe'),
 };
 
 const ADVICE: Record<Verdict['level'], { title: string; text: string }> = {
-  dangerous: { title: 'This is probably a scam', text: 'Do not type your password. Close this page.' },
-  suspicious: { title: 'Be careful here', text: 'Something does not add up. Do not sign in unless you typed the address yourself.' },
-  unknown: { title: 'No alarm on this page', text: 'Espresso does not know this login. Before you sign in, check that the address is the one you expect.' },
-  safe: { title: 'Nothing suspicious', text: 'Espresso found no reason to worry on this page.' },
+  dangerous: { title: t('adviceDangerousTitle'), text: t('adviceDangerousText') },
+  suspicious: { title: t('adviceSuspiciousTitle'), text: t('adviceSuspiciousText') },
+  unknown: { title: t('adviceUnknownTitle'), text: t('adviceUnknownText') },
+  safe: { title: t('adviceSafeTitle'), text: t('adviceSafeText') },
 };
 
-const NOT_ANALYSED = 'This page has not been checked yet. Reload it, or press "Analyze again".';
+const NOT_ANALYSED = t('notAnalysed');
 
 /** For everybody: what to do and why, without scores. */
 export function renderAdvice(container: HTMLElement, verdict: Verdict | null | undefined): void {
@@ -42,22 +48,22 @@ export function renderAdvice(container: HTMLElement, verdict: Verdict | null | u
   let { title, text } = ADVICE[verdict.level];
   const official = verdict.findings.find((f) => f.id === 'service.legit');
   if (verdict.falsePositive) {
-    title = 'You trust this site';
-    text = 'Espresso shows no warnings here, because you asked it not to.';
+    title = t('adviceTrustedTitle');
+    text = t('adviceTrustedText');
   } else if (official && verdict.level === 'safe') {
-    title = 'Official login';
+    title = t('adviceOfficialTitle');
     text = official.plain;
   }
   container.replaceChildren(
     el('div', { className: `advice ${verdict.level}` }, el('strong', { textContent: title }), el('span', { textContent: text })),
-    el('p', {}, 'Address: ', el('strong', { className: 'host', textContent: verdict.hostname })),
+    el('p', {}, `${t('address')} `, el('strong', { className: 'host', textContent: verdict.hostname })),
   );
-  if (verdict.frameHost) container.append(el('p', {}, 'The login form comes from: ', el('strong', { className: 'host', textContent: verdict.frameHost })));
+  if (verdict.frameHost) container.append(el('p', {}, `${t('loginComesFrom')} `, el('strong', { className: 'host', textContent: verdict.frameHost })));
   const reasons = verdict.findings.filter((f) => f.weight >= 5).slice(0, 4);
   if (!verdict.falsePositive && (verdict.level === 'dangerous' || verdict.level === 'suspicious')) {
     container.append(el('ul', { className: 'findings' }, ...reasons.map((f) => el('li', { textContent: f.plain }))));
   }
-  if (verdict.pending) container.append(el('p', { className: 'muted', textContent: 'Still checking…' }));
+  if (verdict.pending) container.append(el('p', { className: 'muted', textContent: t('stillChecking') }));
 }
 
 /** For the advanced view: score and every finding with its weight. */
@@ -68,14 +74,14 @@ export function renderVerdict(container: HTMLElement, verdict: Verdict | null | 
     return;
   }
   container.append(
-    el('div', {}, el('span', { className: `level ${verdict.level}`, textContent: LABELS[verdict.level] }), ` score ${verdict.score}`),
-    el('div', { className: 'muted', textContent: verdict.hostname + (verdict.frameHost ? ` (login frame: ${verdict.frameHost})` : '') }),
+    el('div', {}, el('span', { className: `level ${verdict.level}`, textContent: LABELS[verdict.level] }), ` ${t('score', verdict.score)}`),
+    el('div', { className: 'muted', textContent: verdict.hostname + (verdict.frameHost ? ` (${t('loginFrame', verdict.frameHost)})` : '') }),
   );
   if (verdict.pending) {
-    container.append(el('p', { className: 'muted', textContent: 'Still checking the age of the domain and the scripts…' }));
+    container.append(el('p', { className: 'muted', textContent: t('stillCheckingDetails') }));
   }
   if (verdict.falsePositive) {
-    container.append(el('p', { className: 'muted', textContent: 'You marked this site as a false positive.' }));
+    container.append(el('p', { className: 'muted', textContent: t('markedFalseAlarm') }));
   }
   const ul = el('ul', { className: 'findings' });
   for (const f of verdict.findings) {

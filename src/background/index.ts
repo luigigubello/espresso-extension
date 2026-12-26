@@ -1,6 +1,7 @@
 // Background entry point: a service worker on Chrome, an event page on Firefox.
 
 import { hostnameOf } from '../shared/hostname.ts';
+import { t } from '../shared/i18n.ts';
 import type { Request, Response } from '../shared/messages.ts';
 import { trustKey } from '../shared/frames.ts';
 import { addLoginFrame, clearTab, clearVerdict, getServices, getVerdict, trust } from '../shared/storage.ts';
@@ -84,7 +85,7 @@ async function handle(req: Request, sender: chrome.runtime.MessageSender): Promi
       const verdict = await getVerdict(req.tabId);
       const same = verdict?.hostname === req.hostname && verdict.frameHost === req.frameHost;
       await trust(trustedSite(trustKey(req.hostname, req.frameHost), same ? verdict : null, Date.now()));
-      return { ok: true, message: `You trust ${req.hostname} now.` };
+      return { ok: true, message: t('nowTrusted', req.hostname) };
     }
     case 'password-attempt': {
       if (!sender.tab?.id || !sender.frameId) return { ok: false, error: 'not a frame' };

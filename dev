@@ -53,7 +53,7 @@ in_container() {
 
 typecheck() { in_container dev npm run --silent typecheck; }
 unit() {
-  if [ $# -eq 0 ]; then in_container dev npm run --silent test; else in_container dev node --test --test-reporter=spec "$@"; fi
+  if [ $# -eq 0 ]; then in_container dev npm run --silent test; else in_container dev node --import ./test/setup.ts --test --test-reporter=spec "$@"; fi
 }
 build() { in_container dev node scripts/build.mjs "$@"; }
 e2e() { build chrome && in_container e2e npm run --silent e2e; }

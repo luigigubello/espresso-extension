@@ -1,6 +1,7 @@
 // Warning banner at the top of the page. The toolbar badge stays as a signal
 // that the page cannot touch.
 
+import { t } from '../shared/i18n.ts';
 import type { Verdict } from '../shared/types.ts';
 import { button, element, leaveButton, mount, warningIcon } from './overlay.ts';
 
@@ -55,20 +56,20 @@ export function showBanner(verdict: Verdict, actions: BannerActions): void {
       'h1',
       '',
       verdict.level === 'dangerous'
-        ? 'This page is probably phishing. Do not enter your password.'
-        : 'This page looks suspicious. Be careful before you sign in.',
+        ? t('bannerDangerous')
+        : t('bannerSuspicious'),
     ),
     list,
   );
   const actionsBox = element('div', 'actions');
   actionsBox.append(
     leaveButton(),
-    button('Dismiss', '', () => {
+    button(t('dismiss'), '', () => {
       dismissed = verdict.level;
       hideBanner();
     }),
     // Less visible than the others: phishing pages ask people to press it.
-    button('False alarm?', 'quiet', actions.onFalseAlarm),
+    button(t('falseAlarm'), 'quiet', actions.onFalseAlarm),
   );
   bar.append(warningIcon(), body, actionsBox);
   remove = mount('espresso-warning', STYLE, bar);

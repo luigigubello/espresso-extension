@@ -4,6 +4,7 @@
 // Runs in the page and in its frames. Only the page shows the question: a frame
 // reports the attempt and waits.
 
+import { t } from '../shared/i18n.ts';
 import type { Verdict } from '../shared/types.ts';
 import { button, element, leaveButton, mount, warningIcon } from './overlay.ts';
 
@@ -91,15 +92,15 @@ export function askBeforeTyping(verdict: Verdict, onAllow: () => void): void {
   box.setAttribute('aria-labelledby', 'title');
   box.setAttribute('aria-describedby', 'text');
 
-  const title = element('h1', '', 'Do not type your password here');
+  const title = element('h1', '', t('questionTitle'));
   title.id = 'title';
   title.tabIndex = -1;
   const head = element('div', 'head');
   head.append(warningIcon(), title);
-  const text = element('p', '', 'This page is probably phishing: whoever made it would read your password. Look at the address:');
+  const text = element('p', '', t('questionText'));
   text.id = 'text';
 
-  const anyway = button('Type it anyway', 'quiet', () => {
+  const anyway = button(t('typeAnyway'), 'quiet', () => {
     closeQuestion();
     onAllow();
   });

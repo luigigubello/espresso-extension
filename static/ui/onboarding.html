@@ -3,28 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Welcome to Espresso</title>
+  <title data-i18n="welcomeTitle"></title>
   <link rel="stylesheet" href="ui.css">
 </head>
 <body class="page">
 <header class="top">
   <img src="../icons/48.png" alt="" width="28" height="28">
   <div>
-    <h1>Welcome to Espresso</h1>
-    <p class="muted">It warns you when a login page looks like phishing.</p>
+    <h1 data-i18n="welcomeTitle"></h1>
+    <p class="muted" data-i18n="welcomeText"></p>
   </div>
 </header>
 <main>
   <section class="card">
-    <h2>1. Choose how it works</h2>
+    <h2 data-i18n="welcomeMode"></h2>
     <div id="mode"></div>
-    <p class="muted">In both modes the content of the pages and the screenshots never leave your browser. You can change mode at any time in the settings.</p>
+    <p class="muted" data-i18n="welcomeModeNote"></p>
   </section>
 
   <section class="card">
-    <h2>2. Allow access to websites</h2>
-    <p>Espresso needs to read the pages you visit in order to check them.</p>
-    <div class="row"><button id="grant">Allow access to websites</button></div>
+    <h2 data-i18n="welcomeAccess"></h2>
+    <p data-i18n="welcomeAccessText"></p>
+    <div class="row"><button id="grant" data-i18n="allowAccess"></button></div>
     <div id="status" class="status"></div>
   </section>
 </main>

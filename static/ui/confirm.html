@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Espresso — false alarm</title>
+  <title data-i18n="confirmPage"></title>
   <link rel="stylesheet" href="ui.css">
 </head>
 <body class="page">
 <header class="top">
   <img src="../icons/48.png" alt="" width="28" height="28">
-  <h1>Is this a false alarm?</h1>
+  <h1 data-i18n="confirmTitle"></h1>
 </header>
 <main>
   <div class="card">
-    <p>Espresso will stop warning you about:</p>
+    <p data-i18n="confirmHost"></p>
     <p><code id="host"></code></p>
-    <p id="frame" hidden>but only with the login form that it shows from another site, <code id="frame-host"></code></p>
-    <p class="muted">Only this exact hostname is trusted, not the whole domain. Phishing pages often ask you to dismiss warnings: confirm only if you are sure this site is genuine.</p>
+    <p id="frame" hidden><span data-i18n="confirmFrame"></span> <code id="frame-host"></code></p>
+    <p class="muted" data-i18n="confirmNote"></p>
     <div class="row">
-      <button id="confirm" class="danger">Yes, trust this site</button>
-      <button id="cancel" class="secondary">Cancel</button>
+      <button id="confirm" class="danger" data-i18n="confirmYes"></button>
+      <button id="cancel" class="secondary" data-i18n="cancel"></button>
     </div>
     <div id="status" class="status"></div>
   </div>

@@ -2,6 +2,7 @@
 // one with scores, thresholds and calibration. Elements with the classes
 // "simple-only" and "advanced-only" follow the class of <body>.
 
+import { t } from '../shared/i18n.ts';
 import { getSettings, saveSettings } from '../shared/storage.ts';
 import { el } from './common.ts';
 
@@ -19,6 +20,6 @@ export async function initView(container: HTMLElement, onChange: (advanced: bool
     await saveSettings({ advancedView: box.checked });
     apply();
   });
-  container.replaceChildren(el('label', { className: 'inline' }, box, 'Advanced view'));
+  container.replaceChildren(el('label', { className: 'inline' }, box, t('advancedView')));
   apply();
 }

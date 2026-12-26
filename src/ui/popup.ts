@@ -1,4 +1,5 @@
 import { hostnameOf, matchesAny } from '../shared/hostname.ts';
+import { t } from '../shared/i18n.ts';
 import { send } from '../shared/messages.ts';
 import { trustKey } from '../shared/frames.ts';
 import { getServices, stopTrusting } from '../shared/storage.ts';
@@ -14,7 +15,7 @@ async function main(): Promise<void> {
   let advanced = false;
   let current: Verdict | null | undefined;
   if (tabId === undefined) {
-    verdictBox.textContent = 'No active tab.';
+    verdictBox.textContent = t('noActiveTab');
     return;
   }
 
@@ -51,9 +52,9 @@ async function main(): Promise<void> {
   // --- Save reference ---------------------------------------------------------
   const select = $('service') as HTMLSelectElement;
   const services = await getServices();
-  for (const s of services) select.append(el('option', { textContent: `${s.name} (${s.references.length} saved)` }));
+  for (const s of services) select.append(el('option', { textContent: t('serviceSaved', s.name, s.references.length) }));
   [...select.options].forEach((o, i) => (o.value = services[i]!.id));
-  const newOpt = el('option', { textContent: 'New service…' });
+  const newOpt = el('option', { textContent: t('newService') });
   newOpt.value = '';
   select.append(newOpt);
 
@@ -80,7 +81,7 @@ async function main(): Promise<void> {
 
   $('save').addEventListener('click', async () => {
     const status = $('save-status');
-    status.textContent = 'Capturing…';
+    status.textContent = t('capturing');
     const res = await send({
       type: 'save-reference',
       tabId,
@@ -88,7 +89,7 @@ async function main(): Promise<void> {
       serviceName: ($('service-name') as HTMLInputElement).value,
       legitDomains: domains.value.split('\n'),
     });
-    status.textContent = res.ok ? (res.message ?? 'Saved.') : `Error: ${res.error}`;
+    status.textContent = res.ok ? (res.message ?? t('saved')) : t('errorWith', res.error);
     if (res.ok) await reanalyze();
   });
 }
