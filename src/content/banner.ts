@@ -9,23 +9,34 @@ const STYLE = `
 .bar {
   position: fixed; inset: 0 0 auto 0; z-index: 2147483647;
   font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color: #fff; padding: 14px 18px; box-shadow: 0 4px 18px rgba(0,0,0,.35);
-  display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+  color: #fff; padding: 14px 18px; border-bottom: 5px solid var(--edge); box-shadow: 0 6px 18px rgba(43,26,16,.35);
+  display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center;
 }
-.dangerous { background: #b71c1c; }
-.suspicious { background: #e65100; }
-.icon { font-size: 28px; line-height: 1; }
-.body { flex: 1 1 320px; min-width: 0; }
-h1 { font-size: 18px; margin: 0 0 4px; font-weight: 700; }
+.dangerous { background: #b3261e; --edge: #6d130e; }
+.suspicious { background: #b8500b; --edge: #6e2e04; }
+.icon {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: #fff; color: var(--edge); font-size: 23px; font-weight: 800; line-height: 1;
+}
+.body { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+h1 { font-size: 18px; line-height: 1.3; margin: 0; font-weight: 800; }
 ul { margin: 4px 0 0; padding-left: 18px; }
 li { margin: 2px 0; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
 button {
-  font: inherit; font-weight: 600; border-radius: 6px; padding: 8px 14px; cursor: pointer;
-  border: 2px solid #fff; background: transparent; color: #fff;
+  font: inherit; font-weight: 700; border-radius: 6px; padding: 7px 14px; margin: 0 0 3px; cursor: pointer;
+  border: 1.5px solid #fff; background: transparent; color: #fff;
 }
-button.primary { background: #fff; color: #111; }
-@media (max-width: 600px) { .bar { font-size: 14px; } h1 { font-size: 16px; } }
+button.primary { background: #fffdf8; color: #2b1a10; border-color: #2b1a10; box-shadow: 0 3px 0 #2b1a10; }
+button.primary:active { transform: translateY(3px); box-shadow: none; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (max-width: 600px) {
+  .bar { font-size: 14px; padding: 12px 14px; }
+  .body { flex-basis: 200px; }
+  h1 { font-size: 16px; }
+  .icon { width: 32px; height: 32px; font-size: 19px; align-self: start; }
+  .actions { flex-basis: 100%; }
+}
 `;
 
 let host: HTMLElement | null = null;
@@ -57,7 +68,8 @@ export function showBanner(verdict: Verdict, actions: BannerActions): void {
 
   const icon = document.createElement('div');
   icon.className = 'icon';
-  icon.textContent = '⚠';
+  icon.textContent = '!';
+  icon.setAttribute('aria-hidden', 'true');
 
   const body = document.createElement('div');
   body.className = 'body';

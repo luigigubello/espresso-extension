@@ -7,42 +7,44 @@
   <link rel="stylesheet" href="ui.css">
 </head>
 <body class="popup">
-<main>
+<header class="top">
+  <img src="../icons/48.png" alt="" width="28" height="28">
   <h1>Espresso</h1>
+  <div id="view"></div>
+</header>
+<main>
   <section id="verdict" class="card"><span class="muted">Loading…</span></section>
 
   <section class="card advanced-only">
-    <strong>Protection mode</strong>
-    <div id="mode"></div>
+    <h2>Protection mode</h2>
+    <div id="mode" class="split"></div>
   </section>
 
   <details class="card advanced-only" id="save-ref">
-    <summary><strong>Protect this login</strong></summary>
-    <p class="muted">Use it on the real login page of a service. Lookalike pages on other domains will then be flagged.</p>
-    <div class="row"><button id="learn">Learn computer and phone layout</button></div>
-    <p class="muted">Or save only what is on screen now, for example the page that asks for the password:</p>
-    <p id="save-warning" class="warning" hidden>Espresso finds this page suspicious. Save it only if you are sure that it is the real login page.</p>
-    <label for="service">Service</label>
-    <select id="service"></select>
-    <div id="new-service">
-      <label for="service-name">Name of the new service</label>
-      <input id="service-name" type="text" placeholder="e.g. Poste Italiane">
+    <summary>Protect this login</summary>
+    <div class="stack">
+      <p class="muted">Use it on the real login page of a service. Lookalike pages on other domains will then be flagged.</p>
+      <button id="learn" class="wide">Learn computer and phone layout</button>
+      <p class="muted">Or save only what is on screen now, for example the page that asks for the password:</p>
+      <p id="save-warning" class="warning" hidden>Espresso finds this page suspicious. Save it only if you are sure that it is the real login page.</p>
+      <label for="service">Service</label>
+      <select id="service"></select>
+      <div id="new-service">
+        <label for="service-name">Name of the new service</label>
+        <input id="service-name" type="text" placeholder="e.g. Poste Italiane">
+      </div>
+      <label for="domains">Legitimate login hosts (one per line)</label>
+      <textarea id="domains"></textarea>
+      <button id="save" class="secondary wide">Save screenshot</button>
+      <div id="save-status" class="status"></div>
     </div>
-    <label for="domains">Legitimate login hosts (one per line)</label>
-    <textarea id="domains"></textarea>
-    <div class="row"><button id="save" class="secondary">Save screenshot</button></div>
-    <div id="save-status" class="status"></div>
   </details>
 
-  <div class="simple-only">
-    <button id="protect" hidden>Protect this login from copies</button>
-  </div>
-
-  <div class="row">
+  <button id="protect" class="wide simple-only" hidden>Protect this login from copies</button>
+  <div class="split">
     <button id="reanalyze" class="secondary">Analyze again</button>
     <button id="options" class="secondary">Settings</button>
   </div>
-  <div id="view"></div>
 </main>
 <script src="popup.js"></script>
 </body>

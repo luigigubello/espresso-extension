@@ -75,6 +75,7 @@ GitHub Actions
 
 - Code, comments, UI strings and docs are in English.
 - Node runs the TypeScript tests directly by stripping types: import with the `.ts` extension, use `import type` for types, no enums, namespaces or constructor parameter properties.
+- UI style (`static/ui/ui.css`): light only, coffee colours from the variables in `:root`, sections as windows (`.card` with an `h2`), one caramel button for the main action and `secondary` for the others. Containers space their children with `gap`; inside `<details>` use a `.stack`, because `gap` does not reach its content. The banner has its own copy of the style. System fonts only.
 - As few dependencies as possible, all of them for development only. Nothing from npm ships in the extension.
 - Use the promise-based `chrome.*` API; it works in Firefox too. Check Firefox for Android support on MDN before using a new API.
 - The background is a service worker on Chrome and an event page on Firefox, and both get stopped when idle. Module variables are only caches; state goes in `chrome.storage`, through `src/shared/storage.ts`. Change the services only with `editServices()`, which holds a lock shared with the extension pages.

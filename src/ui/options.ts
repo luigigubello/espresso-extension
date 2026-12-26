@@ -103,9 +103,13 @@ function serviceCard(svc: ProtectedService): HTMLElement {
 
   return el(
     'div',
-    { className: 'card' },
-    el('strong', { textContent: svc.name }),
-    el('span', { className: 'muted', textContent: ` · ${svc.references.length} reference(s) saved on this device${svc.builtin ? ', plus the built-in ones for desktop and phone' : ''}` }),
+    { className: 'card editor' },
+    el(
+      'div',
+      {},
+      el('h3', { textContent: svc.name }),
+      el('span', { className: 'muted', textContent: `${svc.references.length} reference(s) saved on this device${svc.builtin ? ', plus the built-in ones for desktop and phone' : ''}` }),
+    ),
     svc.builtin ? '' : el('label', { textContent: 'Name' }),
     svc.builtin ? '' : name,
     el('label', { textContent: 'Legitimate login hosts (one per line)' }),
@@ -136,7 +140,7 @@ function simpleCard(svc: ProtectedService): HTMLElement {
 }
 
 function removeButton(svc: ProtectedService): HTMLElement {
-  const remove = el('button', { className: 'danger', textContent: 'Remove' });
+  const remove = el('button', { className: 'secondary', textContent: 'Remove' });
   remove.addEventListener('click', async () => {
     if (!confirm(`Stop protecting ${svc.name}?`)) return;
     await editServices((all) => void all.splice(0, all.length, ...all.filter((s) => s.id !== svc.id)));
