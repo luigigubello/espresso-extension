@@ -44,6 +44,7 @@ export async function fetchWithTimeout<T>(
     return await read(res);
   } finally {
     clearTimeout(timer);
+    ctrl.abort(); // stops the download if `read` did not need all of it
   }
 }
 

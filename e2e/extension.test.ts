@@ -1,10 +1,10 @@
 // The flows that unit tests cannot reach: analysis, modes, learning, calibration, popup.
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { Sample, Verdict } from '../src/shared/types.ts';
+import { makeZip } from '../test/make-zip.ts';
 import { base, context, files, FIXTURES, hasBanner, hits, until, verdictFor, worker } from './browser.ts';
 
 test('an ordinary page is safe and shows no banner', async () => {
@@ -37,27 +37,49 @@ test('a phishing-like login page is flagged, and the page cannot get rid of the 
   await page.close();
 });
 
-test('lists are downloaded, verified and refused when a checksum is wrong', async () => {
-  const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
-  const publish = (generatedAt: string, feed: string, feedHash = sha256(feed)) => {
-    files.set('/lists/feed.txt', feed);
-    files.set('/lists/manifest.json', JSON.stringify({ generatedAt, files: { feed: { path: 'feed.txt', sha256: feedHash, entries: 1 } } }));
-  };
-  await worker.evaluate((url) => chrome.storage.local.set({ settings: { listsBaseUrl: url } }), `${base}/lists/`);
+test('lists come from their own sites, and a bad one does not replace a good one', async () => {
+  const csv = (sites: number, name: string) => Array.from({ length: sites }, (_, i) => `${i + 1},${name}${i + 1}.invalid\r\n`).join('');
+  const psl = readFileSync(new URL('../data/public_suffix_list.dat', import.meta.url), 'utf8');
+  // The container has no network: the background gets the answers from the test server.
+  await worker.evaluate((base) => {
+    const g = globalThis as unknown as { fetch: typeof fetch; realFetch: typeof fetch };
+    g.realFetch = g.fetch;
+    g.fetch = (input, init) => g.realFetch(String(input).replace(/^https:\/\/[^/]+/, base), init);
+  }, base);
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
-  const update = () => options.evaluate(() => chrome.runtime.sendMessage({ type: 'update-lists' }));
-  const storedFeed = () => worker.evaluate(async () => (await chrome.storage.local.get('list:feed'))['list:feed']);
+  const update = async (popular: Buffer, suffixes: string) => {
+    files.set('/top-1m.csv.zip', popular);
+    files.set('/list/public_suffix_list.dat', suffixes);
+    return options.evaluate(() => chrome.runtime.sendMessage({ type: 'update-lists' }));
+  };
+  const stored = () => worker.evaluate(async () => (await chrome.storage.local.get(['list:tranco', 'list:psl'])) as Record<string, string>);
+  const forget = () => worker.evaluate(() => chrome.storage.local.remove('listTimes'));
 
-  publish('2026-01-01T00:00:00Z', 'evil.invalid');
-  assert.equal((await update()).ok, true);
-  assert.equal(await storedFeed(), 'evil.invalid');
+  assert.deepEqual(await update(makeZip(csv(120_000, 'site')), psl), { ok: true, message: 'Lists updated.' });
+  const good = await stored();
+  assert.equal(good['list:psl'], psl);
+  assert.equal(good['list:tranco']!.split('\n').length, 100_000);
+  assert.ok(good['list:tranco']!.startsWith('site1.invalid\nsite2.invalid\n'));
 
-  publish('2026-01-02T00:00:00Z', 'tampered.invalid', sha256('something else'));
-  const res = await update();
-  assert.equal(res.ok, false);
-  assert.match(res.error, /checksum/i);
-  assert.equal(await storedFeed(), 'evil.invalid');
+  const before = hits.get('/list/public_suffix_list.dat');
+  assert.equal((await update(makeZip(csv(120_000, 'other')), psl)).message, 'Lists already up to date.');
+  assert.equal(hits.get('/list/public_suffix_list.dat'), before);
+
+  await forget();
+  assert.equal((await update(makeZip(csv(500, 'short')), psl.slice(0, 5000))).ok, false);
+  assert.deepEqual(await stored(), good);
+
+  // One that fails does not stop the other, and is tried again.
+  assert.match((await update(makeZip(csv(120_000, 'other')), psl.slice(0, 5000))).error, /Public Suffix List/);
+  assert.ok((await stored())['list:tranco']!.startsWith('other1.invalid'));
+  assert.equal((await stored())['list:psl'], psl);
+  assert.equal((await update(makeZip(csv(500, 'short')), psl)).message, 'Lists updated.');
+  await worker.evaluate(async () => {
+    const g = globalThis as unknown as { fetch: typeof fetch; realFetch: typeof fetch };
+    g.fetch = g.realFetch;
+    await chrome.storage.local.remove(['list:tranco', 'list:psl', 'listTimes']);
+  });
   await options.close();
 });
 

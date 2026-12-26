@@ -1,7 +1,6 @@
 // The banner, the question before a password, and the sites that the user trusts.
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import type { Page } from 'playwright-core';
 import type { TrustedSite } from '../src/shared/types.ts';
@@ -183,38 +182,4 @@ test('the popup can take the trust back', async () => {
   await page.reload();
   await until('banner', () => hasBanner(page));
   await page.close();
-});
-
-test('the warning comes back when a trusted site is reported as phishing', async () => {
-  // The first is as saved by older versions, the second was trusted although already reported.
-  await worker.evaluate(() =>
-    chrome.storage.local.set({
-      falsePositives: ['hacked.test', { key: 'known.test', trustedAt: 1, score: 100, findings: [{ id: 'feed.listed', weight: 100, plain: 'x' }] }],
-      settings: {},
-    }),
-  );
-  files.set('/shop.html', '<!doctype html><title>Login</title><input type="password"><button>Sign in</button>');
-  const visit = async (host: string, query = '') => {
-    const url = `http://${host}:${portOf()}/shop.html${query}`;
-    const page = await context.newPage();
-    await page.goto(url);
-    const verdict = await verdictFor(url);
-    await page.close();
-    return verdict;
-  };
-  assert.equal((await visit('hacked.test')).falsePositive, true);
-
-  const feed = 'hacked.test\nknown.test';
-  files.set('/lists/feed.txt', feed);
-  files.set('/lists/manifest.json', JSON.stringify({ generatedAt: '2026-03-01T00:00:00Z', files: { feed: { path: 'feed.txt', sha256: createHash('sha256').update(feed).digest('hex'), entries: 2 } } }));
-  await worker.evaluate((url) => chrome.storage.local.set({ settings: { listsBaseUrl: url } }), `${base}/lists/`);
-  const options = await context.newPage();
-  await options.goto(new URL('/ui/options.html', worker.url()).href);
-  assert.equal((await options.evaluate(() => chrome.runtime.sendMessage({ type: 'update-lists' }))).ok, true);
-  await options.close();
-
-  const hacked = await visit('hacked.test', '?later');
-  assert.equal(hacked.level, 'dangerous');
-  assert.match(hacked.findings[0]!.plain, /You trusted this site/);
-  assert.equal((await visit('known.test')).level, 'safe');
 });

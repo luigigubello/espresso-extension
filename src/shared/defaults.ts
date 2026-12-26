@@ -13,8 +13,6 @@ export const DEFAULT_SETTINGS: Settings = {
   visualThreshold: 0.82,
   suspiciousScore: 35,
   dangerousScore: 65,
-  // Published by .github/workflows/lists.yml on the `lists` branch.
-  listsBaseUrl: 'https://raw.githubusercontent.com/luigigubello/espresso-extension/lists/',
 };
 
 export const DEFAULT_SERVICES: ProtectedService[] = [

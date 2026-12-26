@@ -17,7 +17,7 @@ import type { Verdict } from '../src/shared/types.ts';
 const EXTENSION = fileURLToPath(new URL('../dist/chrome', import.meta.url));
 export const FIXTURES = new URL('./fixtures/', import.meta.url);
 
-export const files = new Map<string, string>([
+export const files = new Map<string, string | Buffer>([
   ['/login.html', readFileSync(new URL('login.html', FIXTURES), 'utf8')],
   ['/plain.html', readFileSync(new URL('plain.html', FIXTURES), 'utf8')],
   ['/brand.html', readFileSync(new URL('brand.html', FIXTURES), 'utf8')],

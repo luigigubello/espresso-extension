@@ -31,11 +31,10 @@ content script ──page-signals──▶ background ──▶ evaluate() ─�
 ```
 
 - `src/content/`: reads the DOM (`collect.ts`), shows the banner (`banner.ts`) and asks before a password is typed on a dangerous page (`guard.ts`); `overlay.ts` is the closed shadow root that both use. It runs in every frame: the page sends the signals and shows the banner, a frame only reports that it has a login and answers questions.
-- `src/background/`: `analysis.ts` orchestrates, publishing a local verdict first (`pending: true`) and a second one after the lookups; `navigation.ts` records redirects and headers; `domain.ts` combines `rdap.ts` and `ct.ts`; `lists.ts` manages the downloaded lists; `screenshot.ts` captures and compares; `frames.ts` collects the logins inside iframes; `learn.ts` saves how real logins look (on request, in windows of two sizes, or by itself when the user signs in).
+- `src/background/`: `analysis.ts` orchestrates, publishing a local verdict first (`pending: true`) and a second one after the lookups; `navigation.ts` records redirects and headers; `domain.ts` combines `rdap.ts` and `ct.ts`; `lists.ts` downloads the Public Suffix List and Tranco from their own sites; `screenshot.ts` captures and compares; `frames.ts` collects the logins inside iframes; `learn.ts` saves how real logins look (on request, in windows of two sizes, or by itself when the user signs in).
 - `src/shared/`: pure logic and types. `scoring.ts` turns signals into findings with a weight, and their sum into a level.
 - `src/ui/` + `static/ui/`: popup, settings, onboarding, false-positive confirmation. `mode.ts` is the mode choice shared by welcome page, popup and settings; `view.ts` switches between the simple and the advanced view (classes `simple-only` and `advanced-only`); `calibrate.ts` measures genuine logins.
 - `scripts/build.mjs`: generates **both manifests**; there is no `manifest.json` in the source.
-- `.github/workflows/lists.yml`: publishes the lists daily to the `lists` branch, from which the extension downloads them.
 
 ## Rules that must keep holding
 
@@ -44,6 +43,7 @@ Privacy
 - The user chooses between two modes (`settings.localOnly`): enhanced, the default, and local only, in which the extension makes **no** network request.
 - Every request goes through `fetchWithTimeout()` in `background/net.ts`, which refuses in local only mode. Never call `fetch()` on a remote URL anywhere else. The one exception is `readCachedScripts()` in the content script: `only-if-cached` cannot reach the network.
 - In enhanced mode the only per-site lookups are RDAP and Certificate Transparency. They receive the registrable domain only, and run only for login-like pages that are neither official nor popular.
+- The lists are searched on the device and never republished here: a remote query would reveal the visited sites, and Tranco does not state a licence. There is no phishing feed, by choice.
 - A new external request needs a setting to turn it off, an entry in the README's Privacy section and, if possible, a local alternative.
 
 Security (every page is hostile)
@@ -51,7 +51,7 @@ Security (every page is hostile)
 - The banner and the password question go through `mount()` in `content/overlay.ts`: closed shadow root, `:host` rules with `!important` (without it the page can hide them), put back when removed or moved. They ignore untrusted events.
 - "Type it anyway" is valid only for the open page and never marks the site as trusted. In a frame, `guard.ts` only blocks and reports: the question is shown by the page.
 - Only extension pages can change state: privileged messages check `fromExtensionPage(sender)` in `background/index.ts`. A click on the banner may open the confirmation page but must never mark a false positive by itself.
-- False positives are stored per full hostname. Trusting `foo.pages.dev` must not trust `pages.dev`. With a login in a frame of another site only the pair is trusted (`trustKey()`). Each entry keeps the reasons of the alarm (`shared/trust.ts`), and trust ends if the site enters the phishing feed later.
+- False positives are stored per full hostname. Trusting `foo.pages.dev` must not trust `pages.dev`. With a login in a frame of another site only the pair is trusted (`trustKey()`). Each entry keeps the reasons of the alarm (`shared/trust.ts`).
 - `chrome.tabs.sendMessage()` always needs `{ frameId }`: without it, a frame could answer in place of the page.
 - When a login comes from a frame of another site, the allowlist must cover both hosts to lower the score. Learning a page never adds a frame of another site to the login hosts.
 - `learn.ts` must keep refusing pages with a suspicious verdict, and the extension never types credentials to reach the password step.
@@ -61,7 +61,6 @@ Security (every page is hostile)
 
 Detection
 - The first verdict never waits for the network, and `fetchWithTimeout()` reads the body inside its timeout: the site being analysed decides how long its answers take.
-- The feed never lists a popular host as a whole, only the page (`src/shared/feed.ts`): one phishing form must not flag all of `docs.google.com`.
 - Visual matching compares the area around the login field, never the whole window: most of a phone screen is blank, and blank areas made every login look alike. Test any change to `fingerprint.ts` on phone and desktop sizes, with unrelated logins too.
 - Every built-in service needs references for both the desktop and the phone layout in `data/builtin-references.json`. To create them, use **Open and learn** in the settings and copy `print` from the exported backup.
 - Missing data is not suspicious. A TLD without RDAP or a lookup that fails adds no points.
@@ -70,7 +69,7 @@ Detection
 
 GitHub Actions
 - Actions are pinned to a commit SHA with the version in a comment.
-- `lists.yml` may write only to the `lists` branch. The token cannot be limited to a branch, so `.github/rulesets/` enforces it. In that workflow the job with `contents: write` must not check out or run repository code.
+- Workflows only read: `contents: read`, nothing publishes to the repository.
 
 ## Code conventions
 
@@ -93,4 +92,4 @@ GitHub Actions
 - `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. `visualThreshold` was chosen on screenshots of the real Microsoft logins (0.89 or more between layouts and languages) against GitHub, GitLab, Google and synthetic logins (0.77 at most).
 - `cloudflareChallenge` is recorded in `navigation.ts` but not used in the score yet.
 - To do: built-in references for the Microsoft password step and dark theme, signed list manifest.
-- To decide before publishing: final name, Firefox add-on ID (`GECKO_ID` in `scripts/build.mjs`), a phishing feed that may be redistributed (OpenPhish needs written permission, so `PHISHING_FEED_URL` in `lists.yml` is unset and the feed is empty), Firefox `data_collection_permissions`.
+- To decide before publishing: final name, Firefox add-on ID (`GECKO_ID` in `scripts/build.mjs`), Firefox `data_collection_permissions`.

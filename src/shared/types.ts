@@ -25,7 +25,7 @@ export interface Verdict {
   score: number;
   findings: Finding[];
   analyzedAt: number;
-  /** True when the user trusts this site, and nothing serious has happened since. */
+  /** True when the user trusts this site. */
   falsePositive: boolean;
   /** Host of the login form, when it is in a frame of another site. */
   frameHost: string | null;
@@ -113,7 +113,7 @@ export interface Settings {
   advancedView: boolean;
   /** "Local only" mode: the extension makes no network request. Enforced in background/net.ts. */
   localOnly: boolean;
-  /** In enhanced mode, skip the daily list download. */
+  /** In enhanced mode, skip the weekly download of the lists. */
   disableListUpdates: boolean;
   rdap: boolean;
   certificateTransparency: boolean;
@@ -126,7 +126,6 @@ export interface Settings {
   visualThreshold: number;
   suspiciousScore: number;
   dangerousScore: number;
-  listsBaseUrl: string;
 }
 
 /** A genuine login page measured as if it were unknown (calibration). */

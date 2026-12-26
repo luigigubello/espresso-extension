@@ -1,25 +1,39 @@
-// Static lists published daily by .github/workflows/lists.yml on the `lists` branch:
-// the Public Suffix List, a Tranco top list (allowlist) and a phishing feed.
-// A PSL snapshot and a tiny allowlist ship with the extension as fallbacks.
+// The Public Suffix List and the most popular sites (Tranco), downloaded from their
+// own sites once a week. They are searched here: asking a server would tell it which
+// sites the user visits. A copy of the first and a few popular sites ship with the
+// extension, for the time before the first download.
 
 import bundledPsl from '../../data/public_suffix_list.dat';
 import { BUILTIN_ALLOWLIST } from '../shared/defaults.ts';
-import { isListed, parseFeed, type PhishingFeed } from '../shared/feed.ts';
 import { t } from '../shared/i18n.ts';
 import { lookup, parsePsl, type PslRules, type SuffixResult } from '../shared/psl.ts';
 import { getSettings } from '../shared/storage.ts';
-import { fetchJson, fetchText } from './net.ts';
+import { firstLines } from '../shared/zip.ts';
+import { fetchText, fetchWithTimeout } from './net.ts';
 
-type ListName = 'psl' | 'tranco' | 'feed';
+const POPULAR_SITES = 100_000;
+const DAY = 24 * 60 * 60 * 1000;
+const TIMEOUT = 60_000;
 
-interface RemoteManifest {
-  generatedAt: string;
-  files: Record<ListName, { path: string; sha256: string; entries: number }>;
-}
+/** Each download checks what it got and throws rather than replacing a good list with a bad one. */
+const DOWNLOADS = {
+  psl: async () => {
+    const text = await fetchText('https://publicsuffix.org/list/public_suffix_list.dat', TIMEOUT);
+    if (!text.includes('===END ICANN DOMAINS===') || !text.includes('===END PRIVATE DOMAINS===')) throw new Error(t('listsInvalid', 'Public Suffix List'));
+    return text;
+  },
+  tranco: async () => {
+    // One line per site, "rank,domain", the most popular first.
+    const lines = await fetchWithTimeout('https://tranco-list.eu/top-1m.csv.zip', (res) => firstLines(res.body!, POPULAR_SITES), TIMEOUT);
+    const sites = lines.map((line) => line.split(',')[1]?.toLowerCase() ?? '').filter((site) => /^[a-z0-9_-]+(\.[a-z0-9_-]+)+$/.test(site));
+    if (sites.length < POPULAR_SITES * 0.9) throw new Error(t('listsInvalid', 'Tranco'));
+    return sites.join('\n');
+  },
+};
+type ListName = keyof typeof DOWNLOADS;
 
 let psl: PslRules | null = null;
 let allowlist: Set<string> | null = null;
-let feed: PhishingFeed | null = null;
 
 async function stored(name: ListName): Promise<string | null> {
   const key = `list:${name}`;
@@ -44,35 +58,28 @@ export async function isAllowlisted(registrableDomain: string | null): Promise<b
   return allowlist.has(registrableDomain);
 }
 
-export async function isInPhishingFeed(url: string, popular: boolean): Promise<boolean> {
-  if (!feed) feed = parseFeed((await stored('feed')) ?? '');
-  return isListed(feed, url, popular);
-}
-
-async function sha256Hex(text: string): Promise<string> {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-/** Downloads the lists if a newer version is published. Returns a status message. */
-export async function updateLists(): Promise<string> {
+/**
+ * Downloads the lists older than `maxAge` days and returns a status message. Never
+ * less than one: the Public Suffix List asks not to be downloaded more often.
+ */
+export async function updateLists(maxAge: number): Promise<string> {
   const settings = await getSettings();
   if (settings.localOnly) return t('listsLocalOnly');
   if (settings.disableListUpdates) return t('listsDisabled');
-  const base = settings.listsBaseUrl.endsWith('/') ? settings.listsBaseUrl : `${settings.listsBaseUrl}/`;
-  const manifest = await fetchJson<RemoteManifest>(`${base}manifest.json`);
-  const current = (await chrome.storage.local.get('listsGeneratedAt')).listsGeneratedAt as string | undefined;
-  if (current === manifest.generatedAt) return t('listsCurrent', current);
+  const times = ((await chrome.storage.local.get('listTimes')).listTimes ?? {}) as Partial<Record<ListName, number>>;
+  const old = (Object.keys(DOWNLOADS) as ListName[]).filter((name) => !(Date.now() - (times[name] ?? 0) < maxAge * DAY));
+  if (!old.length) return t('listsCurrent');
 
-  const updates: Record<string, string> = {};
-  for (const name of ['psl', 'tranco', 'feed'] as const) {
-    const file = manifest.files[name];
-    if (!file) continue;
-    const text = await fetchText(new URL(file.path, base).href, 30000, 20_000_000);
-    if ((await sha256Hex(text)) !== file.sha256) throw new Error(t('listsChecksum', name));
-    updates[`list:${name}`] = text;
-  }
-  await chrome.storage.local.set({ ...updates, listsGeneratedAt: manifest.generatedAt });
-  psl = allowlist = feed = null; // reload lazily
-  return t('listsUpdated', manifest.generatedAt);
+  const results = await Promise.allSettled(
+    old.map(async (name) => {
+      const text = await DOWNLOADS[name]();
+      times[name] = Date.now();
+      await chrome.storage.local.set({ [`list:${name}`]: text });
+    }),
+  );
+  await chrome.storage.local.set({ listTimes: times });
+  psl = allowlist = null; // reload lazily
+  const failed = results.find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
+  return t('listsUpdated');
 }

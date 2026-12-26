@@ -3,8 +3,6 @@
 
 import type { Finding, TrustedSite, Verdict } from './types.ts';
 
-const FEED = 'feed.listed';
-
 /** Reads the list from the storage or from a backup. Older versions saved only the names. */
 export function readTrustedSites(value: unknown): TrustedSite[] {
   if (!Array.isArray(value)) return [];
@@ -33,12 +31,4 @@ export function trustedSite(key: string, verdict: Verdict | null, now: number): 
     score: verdict?.score ?? null,
     findings: (verdict?.findings ?? []).map(({ id, weight, plain }) => ({ id, weight, plain })),
   };
-}
-
-/**
- * Trust ends when the site is reported as phishing later: it may have been
- * hacked. If it was already reported, the user knew it and trusts it anyway.
- */
-export function trustHolds(site: TrustedSite, inPhishingFeed: boolean): boolean {
-  return !inPhishingFeed || site.findings.some((f) => f.id === FEED);
 }

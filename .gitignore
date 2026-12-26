@@ -1,7 +1,5 @@
 node_modules/
 dist/
-raw/
-site/
 *.log
 .DS_Store
 CLAUDE.local.md

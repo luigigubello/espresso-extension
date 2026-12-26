@@ -18,7 +18,7 @@ On those pages the first verdict uses only what is already in the browser, so th
 | Domain | Registration date (RDAP via the IANA bootstrap) | `src/background/rdap.ts` |
 | Domain | First certificate in CT logs (crt.sh, Cert Spotter) when RDAP has no date | `src/background/ct.ts` |
 | Domain | Shared hosting platform (private section of the Public Suffix List: `pages.dev`, `github.io`, …) | `src/shared/psl.ts` |
-| Domain | Popular domain (Tranco top 100k), public phishing feed | `src/background/lists.ts` |
+| Domain | Popular domain (Tranco top 100k) | `src/background/lists.ts` |
 | Domain | Bare IP, punycode | `src/shared/scoring.ts` |
 | Domain | Address that imitates a protected service (`micros0ft`, `rnicrosoft`, `microsoft-login`) | `src/shared/hostname.ts` |
 | Network | Redirect chain, URL shorteners, Cloudflare headers | `src/background/navigation.ts` |
@@ -69,7 +69,7 @@ If the page is probably phishing, Espresso also asks before you type a password,
 
 **False alarm?** opens a confirmation page of the extension: the website cannot click it for you (clickjacking, synthetic events). Sites are trusted per full hostname, so trusting `foo.pages.dev` does not trust every site on `pages.dev`. If the login comes from another site, only that pair of page and frame is trusted.
 
-*Sites you trust*, in the settings, lists them with the date and what Espresso had noticed. This stays in the browser (and in the backup, if you export one) and helps to calibrate the weights. You can take the trust back there or from the popup. It also ends by itself if the site gets into the phishing feed later, because it may have been hacked.
+*Sites you trust*, in the settings, lists them with the date and what Espresso had noticed. This stays in the browser (and in the backup, if you export one) and helps to calibrate the weights. You can take the trust back there or from the popup.
 
 ## Privacy: two modes
 
@@ -81,13 +81,13 @@ The user chooses the mode on the welcome page and can change it at any time from
 | Visual match, address, page text, inline scripts, redirects | Yes | Yes |
 | External scripts of the page | All, downloaded again | Only those on the page's own host, read back from the browser cache |
 | Domain age (RDAP, Certificate Transparency) | Yes | No |
-| Phishing feed, 100k popular sites | Updated daily | What was already downloaded, otherwise no feed and a short built-in list |
+| 100k popular sites, Public Suffix List | Updated every week | What was already downloaded, otherwise what ships with the extension |
 
 Requests in enhanced mode:
 
 - For unknown login pages only, the registrable domain (and that of the frame with the login, if it is another site) is sent to the RDAP server of its TLD and, if needed, to crt.sh or Cert Spotter. Results are cached for 7 days.
 - The external scripts of login pages are downloaded again from their own hosts, without cookies or referrer.
-- Once a day, static lists are downloaded from this repository (`lists` branch, see below). This reveals nothing about the sites you visit.
+- Once a week, two public lists are downloaded from `publicsuffix.org` and `tranco-list.eu` (see [Lists](#lists)). This reveals nothing about the sites you visit.
 
 In both modes, **Open and learn** and **Open and measure** open the addresses you pasted as ordinary pages, like typing them in the address bar.
 
@@ -123,26 +123,16 @@ Dependencies are for development only (esbuild, TypeScript, type definitions, pl
 
 The interface is in Italian if the browser is, otherwise in English; a small switch on the welcome page and in the settings changes it. All texts are in `static/_locales/<language>/messages.json`. To add a language, copy the `en` folder, translate the messages, keep `$1`, `$2`… and add it to `LANGUAGES` in `src/shared/i18n.ts`: `./dev check` finds what is missing. The name and the description of the extension always follow the browser.
 
-### Lists (`lists` branch)
+### Lists
 
-`.github/workflows/lists.yml` runs daily and builds `psl.dat`, `tranco.txt`, `feed.txt` and `manifest.json` (with SHA-256 checksums). It force-pushes them as a single orphan commit to the `lists` branch, so the repository history does not grow.
+Two public lists tell the extension how to read an address and which sites are popular (`src/background/lists.ts`):
 
-On popular domains, where anyone can publish (`docs.google.com`), the feed lists single pages; elsewhere it lists whole hosts (`src/shared/feed.ts`).
+- the [Public Suffix List](https://publicsuffix.org/list/) (MPL 2.0), from `publicsuffix.org`. A copy ships with the extension;
+- the first 100,000 sites of [Tranco](https://tranco-list.eu/), from `tranco-list.eu`. The list is sorted by rank, so the download stops as soon as they have arrived. A few popular sites ship with the extension (`src/shared/defaults.ts`).
 
-The extension downloads them from `https://raw.githubusercontent.com/<owner>/<repo>/lists/` (`listsBaseUrl` in `src/shared/defaults.ts`, also editable in the settings).
+Each browser downloads them from their own sites, once a week. They are not mirrored here: the Public Suffix List asks to be pulled only from its own site, and Tranco does not state a licence. They are searched on the device: asking a server about each site would tell it which sites you visit.
 
-The workflow is split in two jobs: `build` downloads the sources and runs the script with read-only permissions; `publish` has `contents: write`, checks out no code and only pushes `HEAD:refs/heads/lists`.
-
-`GITHUB_TOKEN` cannot be restricted to a single branch, so the restriction is enforced by two repository rulesets in `.github/rulesets/`:
-
-- `branches-except-lists.json`: on every branch except `lists`, block creation, updates, deletion and force pushes;
-- `tags.json`: the same for every tag.
-
-Repository admins are in the bypass list, so you can still push to `main`; GitHub Actions cannot. Import both files from *Settings → Rules → Rulesets → New ruleset → Import a ruleset* before enabling the workflow. If you prefer pull requests for `main`, add a `pull_request` rule to the first ruleset.
-
-Notes:
-- The phishing feed is empty until the repository variable `PHISHING_FEED_URL` points to a text file with one URL per line. The lists are public, so the terms of the feed must allow redistribution: those of [OpenPhish](https://openphish.com/terms.html) do not, unless they give written permission.
-- The checksums only detect corrupted downloads. Signing the manifest (e.g. with a key embedded in the extension) would protect against a compromised workflow.
+There is no list of known phishing sites. The terms of OpenPhish do not allow it, and Espresso is meant for the sites that no list knows yet.
 
 ## Before publishing
 

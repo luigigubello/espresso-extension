@@ -15,7 +15,7 @@ import type { DomainInfo, PageSignals, ScriptReport, Settings, Verdict } from '.
 import { domainInfo } from './domain.ts';
 import { loginFrames } from './frames.ts';
 import { asUnknown, enroll } from './learn.ts';
-import { isAllowlisted, isInPhishingFeed, suffixInfo } from './lists.ts';
+import { isAllowlisted, suffixInfo } from './lists.ts';
 import { fetchText } from './net.ts';
 import { bestVisualMatch, captureLogins } from './screenshot.ts';
 
@@ -116,10 +116,6 @@ async function analyzeLocally(tabId: number, signals: PageSignals): Promise<Anal
     }
   }
 
-  const listed = await Promise.all([
-    isInPhishingFeed(url, inAllowlist),
-    ...frames.map(async (f) => isInPhishingFeed(f.signals.url, await isAllowlisted((await suffixInfo(f.host)).registrableDomain))),
-  ]);
   return {
     url,
     hostname,
@@ -134,7 +130,6 @@ async function analyzeLocally(tabId: number, signals: PageSignals): Promise<Anal
     domain: await domainInfo(hostname, settings, false),
     navigation,
     inAllowlist,
-    inPhishingFeed: listed.includes(true),
     visual,
     services,
     settings,

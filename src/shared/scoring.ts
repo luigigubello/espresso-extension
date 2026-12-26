@@ -5,7 +5,6 @@ import { findKeywords, findPhrases } from './heuristics.ts';
 import { PHISHING_PHRASES } from './defaults.ts';
 import { findLookalike, hostnameOf, isIpAddress, matchesAny, matchesDomain } from './hostname.ts';
 import { days, months, t, warningTexts } from './i18n.ts';
-import { trustHolds } from './trust.ts';
 import type {
   DomainInfo,
   Finding,
@@ -46,7 +45,6 @@ export interface AnalysisInput {
   domain: DomainInfo | null;
   navigation: NavigationInfo | null;
   inAllowlist: boolean;
-  inPhishingFeed: boolean;
   visual: VisualMatch | null;
   services: ProtectedService[];
   settings: Settings;
@@ -97,12 +95,6 @@ export function evaluate(input: AnalysisInput): Verdict {
   if (legit.length) {
     const names = legit.map((s) => s.name).join(', ');
     add('service.legit', 'info', -100, t('fLegit', names), t('fLegitDetails', names));
-  }
-
-  const falsePositive = !!input.trusted && trustHolds(input.trusted, input.inPhishingFeed);
-  if (input.inPhishingFeed) {
-    const since = !!input.trusted && !falsePositive;
-    add('feed.listed', 'critical', 100, t(since ? 'fFeedSince' : 'fFeed'), t(since ? 'fFeedSinceDetails' : 'fFeedDetails'));
   }
 
   // --- Domain -------------------------------------------------------------
@@ -208,8 +200,8 @@ export function evaluate(input: AnalysisInput): Verdict {
 
   const score = Math.max(0, f.reduce((s, x) => s + x.weight, 0));
   let level: VerdictLevel;
-  if (falsePositive) level = 'safe';
-  else if (legit.length && !input.inPhishingFeed) level = 'safe';
+  const falsePositive = !!input.trusted;
+  if (falsePositive || legit.length) level = 'safe';
   else if (score >= input.settings.dangerousScore) level = 'dangerous';
   else if (score >= input.settings.suspiciousScore) level = 'suspicious';
   else if (loginLike) level = 'unknown';

@@ -37,7 +37,6 @@ function input(over: Partial<AnalysisInput> = {}): AnalysisInput {
     domain: null,
     navigation: null,
     inAllowlist: false,
-    inPhishingFeed: false,
     visual: null,
     services: structuredClone(DEFAULT_SERVICES),
     settings: DEFAULT_SETTINGS,
@@ -130,17 +129,6 @@ test('false positives are reported as safe but keep their findings', () => {
   assert.ok(v.findings.length > 0);
 });
 
-test('trust ends when the site is reported later, not if it was already reported', () => {
-  const listed = { id: 'feed.listed', weight: 100, plain: 'x' };
-  const visit = (findings: Array<typeof listed>) =>
-    evaluate(input({ page: signals({ hasPasswordField: true }), inPhishingFeed: true, trusted: { key: 'example.com', trustedAt: NOW, score: 70, findings } }));
-  const later = visit([]);
-  assert.equal(later.level, 'dangerous');
-  assert.equal(later.falsePositive, false);
-  assert.match(later.findings[0]!.plain, /You trusted this site/);
-  assert.equal(visit([listed]).level, 'safe');
-});
-
 test('login on a shared platform behind a shortener is suspicious', () => {
   const v = evaluate(
     input({
@@ -210,7 +198,6 @@ test('plain explanations contain no technical details', () => {
   const v = evaluate(
     input({
       hostname: 'x1.pages.dev',
-      inPhishingFeed: true,
       page: signals({ hasPasswordField: true, hasTurnstile: true, resourceHosts: ['aadcdn.msftauth.net'], text: 'microsoft view document', formActionHosts: ['collector.invalid'] }),
       scripts: [analyzeScript('if (navigator.webdriver) fetch("https://api.telegram.org/bot1:a/x"); debugger; debugger; debugger;')],
       visual: { serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.95 },

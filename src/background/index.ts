@@ -19,6 +19,7 @@ registerNavigationListeners();
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await getServices(); // seeds the default services
   // Leaves time to choose "local only" on the welcome page before the first download.
+  // Checked every day, so that a failed download does not wait for another week.
   await chrome.alarms.create(LIST_ALARM, { periodInMinutes: 24 * 60, delayInMinutes: 5 });
   // The welcome page asks for the mode and, on Firefox, for the host permission
   // (optional there in MV3).
@@ -27,7 +28,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === LIST_ALARM) loadLanguage().then(updateLists).catch((e) => console.warn('List update failed', e));
+  if (alarm.name === LIST_ALARM) loadLanguage().then(() => updateLists(7)).catch((e) => console.warn('List update failed', e));
 });
 
 // Moving to another site invalidates the previous verdict. On the same site it
@@ -112,7 +113,7 @@ async function handle(req: Request, sender: chrome.runtime.MessageSender): Promi
     }
     case 'update-lists': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
-      return { ok: true, message: await updateLists() };
+      return { ok: true, message: await updateLists(1) };
     }
   }
 }

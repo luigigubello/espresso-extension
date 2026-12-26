@@ -38,7 +38,6 @@ async function loadSettings(): Promise<void> {
   const s = await getSettings();
   for (const k of BOOL_KEYS) ($(k) as HTMLInputElement).checked = s[k];
   for (const k of NUM_KEYS) ($(k) as HTMLInputElement).value = String(s[k]);
-  ($('listsBaseUrl') as HTMLInputElement).value = s.listsBaseUrl;
 }
 
 async function storeSettings(): Promise<void> {
@@ -48,8 +47,6 @@ async function storeSettings(): Promise<void> {
     const v = Number(($(k) as HTMLInputElement).value);
     if (Number.isFinite(v)) patch[k] = v;
   }
-  const url = ($('listsBaseUrl') as HTMLInputElement).value.trim();
-  if (url.startsWith('https://')) patch.listsBaseUrl = url;
   await saveSettings(patch);
   $('settings-status').textContent = t('saved');
 }
@@ -223,9 +220,7 @@ async function importData(file: File): Promise<void> {
   }
   // Last, because another language reloads the page.
   if (data.settings && typeof data.settings === 'object') {
-    const settings = { ...data.settings };
-    if (typeof settings.listsBaseUrl !== 'string' || !settings.listsBaseUrl.startsWith('https://')) delete settings.listsBaseUrl;
-    await saveSettings(settings);
+    await saveSettings(data.settings);
   }
 }
 
