@@ -2,7 +2,7 @@
 
 Browser extension (Manifest V3, TypeScript) that warns users when a login page is probably phishing. One codebase, two builds: Chromium browsers (Chrome, Edge, Brave, Vivaldi, also Vivaldi on Android) and Firefox (desktop and Android).
 
-It is for individual users, not companies. It is open source and has no backend. It brings to the browser the ideas of [espresso](https://github.com/luigigubello/espresso), a scanner for phishing-as-a-service (PhaaS) sites; the threat model is in [this post](https://gubello.me/blog/threat-model-phaas-platform-abuses/). `README.md` lists every signal and the file that implements it.
+It is for individual users, not companies. It is open source and has no backend. It brings to the browser the ideas of [espresso](https://github.com/luigigubello/espresso), a scanner for phishing-as-a-service (PhaaS) sites; the threat model is in [this post](https://gubello.me/blog/threat-model-phaas-platform-abuses/). `src/shared/scoring.ts` lists every signal.
 
 ## Tooling: containers only
 
@@ -44,7 +44,7 @@ Privacy
 - Every request goes through `fetchWithTimeout()` in `background/net.ts`, which refuses in local only mode. Never call `fetch()` on a remote URL anywhere else. The one exception is `readCachedScripts()` in the content script: `only-if-cached` cannot reach the network.
 - In enhanced mode the only per-site lookups are RDAP and Certificate Transparency. They receive the registrable domain only, and run only for login-like pages that are neither official nor popular.
 - The lists are searched on the device and never republished here: a remote query would reveal the visited sites, and Tranco does not state a licence. There is no phishing feed, by choice.
-- A new external request needs a setting to turn it off, an entry in the README's Privacy section and, if possible, a local alternative.
+- A new external request needs a setting to turn it off, a mention in the text that explains the enhanced mode (`modeEnhancedText`) and, if possible, a local alternative.
 
 Security (every page is hostile)
 - Put page data in the UI with `textContent`, never `innerHTML`.
