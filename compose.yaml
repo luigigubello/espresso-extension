@@ -1,0 +1,38 @@
+# Used by ./dev. By default a container has no network, no capabilities, a
+# read-only root and a read-only view of the source: it can only write dist/.
+name: espresso-extension
+
+x-locked: &locked
+  user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+  init: true
+  network_mode: none
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:mode=1777"]
+  volumes:
+    - .:/work/app:ro
+    - ./dist:/work/app/dist
+
+services:
+  dev:
+    <<: *locked
+    build: { context: ., target: dev }
+
+  e2e:
+    <<: *locked
+    build: { context: ., target: e2e }
+    shm_size: 1gb
+
+  lint:
+    <<: *locked
+    build: { context: ., target: lint }
+
+  # The only service with network and write access to the repository. Used for
+  # dependency changes (./dev add, remove, lock) and to regenerate the icons.
+  edit:
+    <<: *locked
+    build: { context: ., target: dev }
+    network_mode: bridge
+    volumes:
+      - .:/work/app

@@ -1,3 +1,4 @@
-node_modules
-dist
-.git
+# The images only need the dependency manifests: the source is mounted at run time.
+*
+!package.json
+!package-lock.json

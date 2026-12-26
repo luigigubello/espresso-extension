@@ -15,7 +15,8 @@
     "watch": "node scripts/build.mjs --watch",
     "package": "node scripts/build.mjs --zip",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
+    "e2e": "node --test --test-reporter=spec \"e2e/**/*.test.ts\"",
     "icons": "node scripts/make-icons.mjs",
     "lists": "node scripts/build-lists.mjs"
   },
@@ -23,6 +24,7 @@
     "@types/chrome": "0.3.10",
     "@types/node": "22.20.8",
     "esbuild": "0.28.2",
+    "playwright-core": "1.63.0",
     "typescript": "5.9.3"
   }
 }

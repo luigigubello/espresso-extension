@@ -1,0 +1,85 @@
+#!/bin/sh
+# Runs every development task in a container. The host only needs Docker.
+set -eu
+cd "$(dirname "$0")"
+
+usage() {
+  cat <<'USAGE'
+Usage: ./dev <command>
+
+  check                    typecheck + unit tests + build (run before every commit)
+  ci                       check + e2e + lint-firefox + package (what GitHub runs)
+
+  typecheck                tsc --noEmit
+  test [file...]           unit tests (all, or only the given files)
+  build [chrome|firefox]   write dist/chrome and dist/firefox
+  watch                    rebuild on change
+  package                  build and write dist/*.zip
+  e2e                      build, then load the extension in headless Chromium
+  lint-firefox             build, then run Mozilla's add-on linter
+
+  add <pkg@version>...     add a dev dependency (exact version)
+  remove <pkg>...          remove a dependency
+  lock                     refresh package-lock.json from package.json
+  icons                    regenerate static/icons
+
+  shell                    shell in the container (no network, source read-only)
+  run <cmd> [args...]      any command in that same container
+  rebuild                  rebuild the images from fresh base images
+  clean                    remove dist/ and the project's images
+USAGE
+}
+
+HOST_UID=$(id -u)
+HOST_GID=$(id -g)
+export HOST_UID HOST_GID
+
+# in_container <service> <cmd> [args...]
+in_container() {
+  service=$1
+  shift
+  mkdir -p dist # must exist and belong to the user: it is a mount point
+  # Rebuilds only when Dockerfile, package.json or package-lock.json changed.
+  if docker image inspect "espresso-extension-$service" >/dev/null 2>&1; then
+    docker compose --progress quiet build "$service"
+  else
+    echo "Building the '$service' image (first run only)..." >&2
+    docker compose build "$service" >&2
+  fi
+  tty=
+  if ! [ -t 0 ] || ! [ -t 1 ]; then tty=-T; fi
+  docker compose --progress quiet run --rm $tty "$service" "$@"
+}
+
+typecheck() { in_container dev npm run --silent typecheck; }
+unit() {
+  if [ $# -eq 0 ]; then in_container dev npm run --silent test; else in_container dev node --test --test-reporter=spec "$@"; fi
+}
+build() { in_container dev node scripts/build.mjs "$@"; }
+e2e() { build chrome && in_container e2e npm run --silent e2e; }
+lint_firefox() { build firefox && in_container lint web-ext lint --source-dir dist/firefox --warnings-as-errors; }
+
+command=${1:-help}
+[ $# -eq 0 ] || shift
+
+case $command in
+  check) typecheck && unit && build ;;
+  ci) typecheck && unit && e2e && lint_firefox && build --zip ;;
+  typecheck) typecheck ;;
+  test) unit "$@" ;;
+  build) build "$@" ;;
+  watch) build --watch ;;
+  package) build --zip ;;
+  e2e) e2e ;;
+  lint-firefox) lint_firefox ;;
+  add) in_container edit npm install --package-lock-only --ignore-scripts --save-dev --save-exact "$@" ;;
+  remove) in_container edit npm uninstall --package-lock-only --ignore-scripts "$@" ;;
+  lock) in_container edit npm install --package-lock-only --ignore-scripts ;;
+  icons) in_container edit npm run --silent icons ;;
+  shell) in_container dev bash ;;
+  run) in_container dev "$@" ;;
+  rebuild) docker compose build --pull --no-cache ;;
+  clean) docker compose down --rmi local --remove-orphans && rm -rf dist ;;
+  help | -h | --help) usage ;;
+  *) echo "Unknown command: $command" >&2; usage >&2; exit 2 ;;
+esac
