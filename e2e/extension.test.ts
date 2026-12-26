@@ -40,6 +40,12 @@ before(async () => {
     const path = new URL(req.url ?? '/', 'http://x').pathname;
     const body = files.get(path);
     hits.set(path, (hits.get(path) ?? 0) + 1);
+    if (path === '/endless.js' && hits.get(path)! > 1) {
+      // The page gets its script; the extension gets a download that never ends.
+      res.writeHead(200, { 'content-type': 'text/javascript' });
+      res.write('// ');
+      return;
+    }
     res.writeHead(body === undefined ? 404 : 200, {
       'content-type': path.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8',
       'cache-control': path.endsWith('.js') ? 'max-age=600' : 'no-store',
@@ -59,6 +65,7 @@ before(async () => {
 
 after(async () => {
   await context?.close();
+  server?.closeAllConnections();
   server?.close();
 });
 
@@ -74,13 +81,14 @@ async function until<T>(what: string, probe: () => Promise<T | null | undefined 
 
 const hasBanner = (page: Page) => page.evaluate(() => !!document.querySelector('espresso-warning'));
 
-function verdictFor(url: string): Promise<Verdict> {
+/** The final verdict, after the network lookups. */
+function verdictFor(url: string, { early = false } = {}): Promise<Verdict> {
   return until(`verdict for ${url}`, () =>
-    worker.evaluate(async (u) => {
+    worker.evaluate(async ([u, early]) => {
       const all = await chrome.storage.session.get(null);
-      const hit = Object.entries(all).find(([k, v]) => k.startsWith('verdict:') && (v as { url: string }).url === u);
-      return (hit?.[1] ?? null) as Verdict | null;
-    }, url),
+      const verdicts = Object.entries(all).filter(([k]) => k.startsWith('verdict:')).map(([, v]) => v as Verdict);
+      return verdicts.find((v) => v.url === u && (early || !v.pending)) ?? null;
+    }, [url, early] as const),
   );
 }
 
@@ -294,6 +302,100 @@ test('a login saved on desktop is recognised on another site, on desktop and pho
   assert.ok(visual(again), 'the banner hid the page from the second screenshot');
   await page.close();
   await popup.close();
+});
+
+test('a site that never finishes sending a script cannot hold back the warning', async () => {
+  await worker.evaluate(() => chrome.storage.local.set({ settings: {} }));
+  const port = new URL(base).port;
+  files.set('/endless.js', '// harmless');
+  files.set(
+    '/slow.html',
+    readFileSync(new URL('login.html', FIXTURES), 'utf8').replace('</head>', `<script src="http://cdn.test:${port}/endless.js"></script></head>`),
+  );
+  const url = `http://slow.test:${port}/slow.html`;
+  const page = await context.newPage();
+  await page.goto(url);
+  const first = await verdictFor(url, { early: true });
+  assert.equal(first.level, 'dangerous');
+  assert.equal(first.pending, true, 'the first verdict must not wait for the download');
+  await until('banner', () => hasBanner(page));
+  // The download is given up, and the final verdict arrives.
+  assert.equal((await verdictFor(url)).level, 'dangerous');
+  assert.equal(hits.get('/endless.js'), 2);
+  await page.close();
+});
+
+test('the password step is analysed again, also on a page that never stops changing', async () => {
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));
+  files.set(
+    '/steps.html',
+    `<!doctype html><title>Login</title><p id="text">Welcome</p><input type="email"><button>Next</button>
+    <script>
+      setInterval(() => document.body.classList.toggle('tick'), 50);
+      document.querySelector('button').onclick = () => {
+        document.querySelector('input').type = 'password';
+        document.querySelector('#text').textContent = 'Your session has expired';
+      };
+    </script>`,
+  );
+  const url = `http://steps.test:${new URL(base).port}/steps.html`;
+  const page = await context.newPage();
+  await page.goto(url);
+  const phrases = (v: Verdict) => v.findings.some((f) => f.id === 'page.phrases');
+  assert.equal(phrases(await verdictFor(url)), false);
+  await page.click('button');
+  await until('analysis of the password step', async () => phrases(await verdictFor(url)));
+  await page.close();
+});
+
+test('the page cannot clear the badge by changing its address', async () => {
+  const url = `http://badge.test:${new URL(base).port}/login.html`;
+  const page = await context.newPage();
+  await page.goto(url);
+  await verdictFor(url);
+  await until('banner', () => hasBanner(page));
+  await page.evaluate(() => history.pushState(null, '', '/login.html?step=2'));
+  await new Promise((r) => setTimeout(r, 500));
+  const badge = await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'http://badge.test/*' });
+    return chrome.action.getBadgeText({ tabId: tab!.id! });
+  });
+  assert.equal(badge, '!');
+  await page.close();
+});
+
+test('a login page added from the settings is learned on the first visit', async () => {
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));
+  const port = new URL(base).port;
+  const services = () =>
+    worker.evaluate(async () => (await chrome.storage.local.get('services')).services as Array<{ id: string; name: string; legitDomains: string[]; references: unknown[] }>);
+  // Forget the same login saved by an earlier test.
+  await worker.evaluate((kept) => chrome.storage.local.set({ services: kept }), (await services()).filter((s) => s.id === 'microsoft'));
+
+  const options = await context.newPage();
+  await options.goto(new URL('/ui/options.html', worker.url()).href);
+  await options.fill('#new-name', 'Tea Bank');
+  await options.fill('#new-url', `http://login.teabank.test:${port}/brand.html`);
+  const [login] = await Promise.all([context.waitForEvent('page'), options.click('#add-login')]);
+  const added = await until('reference', async () => (await services()).find((s) => s.name === 'Tea Bank' && s.references.length));
+  assert.deepEqual(added.legitDomains, ['login.teabank.test']);
+  await login.close();
+
+  const page = await context.newPage();
+  await page.goto(`http://teabank-copy.test:${port}/brand.html`);
+  const copy = await verdictFor(`http://teabank-copy.test:${port}/brand.html`);
+  assert.ok(copy.findings.some((f) => f.id === 'visual.match' && f.message.includes('Tea Bank')), JSON.stringify(copy.findings));
+
+  // Saving the copy under the same service must not make it official.
+  const save = await options.evaluate(async (serviceId) => {
+    const [tab] = await chrome.tabs.query({ url: 'http://teabank-copy.test/*' });
+    return chrome.runtime.sendMessage({ type: 'save-reference', tabId: tab!.id, serviceId, serviceName: '', legitDomains: ['login.teabank.test'] });
+  }, added.id);
+  assert.equal(save.ok, false);
+  assert.match(save.error, /teabank-copy\.test/);
+  assert.deepEqual((await services()).find((s) => s.name === 'Tea Bank')!.legitDomains, ['login.teabank.test']);
+  await page.close();
+  await options.close();
 });
 
 // Last: it leaves 127.0.0.1 in the false positive list.

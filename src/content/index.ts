@@ -5,10 +5,17 @@ import type { Verdict } from '../shared/types.ts';
 import { hasBanner, hideBanner, setBannerVisible, showBanner } from './banner.ts';
 import { collectSignals, detectLogin, locateLoginField } from './collect.ts';
 
-const MAX_RUNS = 6;
+/** After this many analyses the next ones are spaced out, never stopped: the page could use them up on purpose. */
+const FAST_RUNS = 6;
+const SLOW_DELAY = 15_000;
 let runs = 0;
-let lastLoginState = false;
+let lastStep = '';
 let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** Changes when a login form appears and when it goes from the e-mail to the password. */
+function loginStep(login = detectLogin()): string {
+  return login.hasPasswordField ? 'password' : login.hasLoginForm ? 'identifier' : 'none';
+}
 
 function render(verdict: Verdict | null | undefined): void {
   if (!verdict || verdict.falsePositive || (verdict.level !== 'dangerous' && verdict.level !== 'suspicious')) {
@@ -23,13 +30,13 @@ function render(verdict: Verdict | null | undefined): void {
 }
 
 async function run(): Promise<void> {
-  if (runs >= MAX_RUNS) return;
+  timer = undefined;
   runs++;
-  const login = detectLogin();
-  lastLoginState = login.hasPasswordField || login.hasLoginForm;
+  lastStep = loginStep();
   try {
-    const res = await send({ type: 'page-signals', signals: await collectSignals(lastLoginState) });
-    if (res.ok) render(res.verdict);
+    // The background also sends each verdict as a message, the early one included.
+    const res = await send({ type: 'page-signals', signals: await collectSignals(lastStep !== 'none') });
+    if (res.ok && res.verdict) render(res.verdict);
   } catch {
     // extension reloaded or background unavailable
   }
@@ -66,10 +73,7 @@ chrome.runtime.onMessage.addListener((msg: TabMessage, _sender, sendResponse) =>
     setBannerVisible(true);
   }
   if (msg.type === 'verdict') render(msg.verdict);
-  if (msg.type === 'collect') {
-    runs = Math.min(runs, MAX_RUNS - 1);
-    schedule(0);
-  }
+  if (msg.type === 'collect') schedule(0);
   return undefined;
 });
 
@@ -84,8 +88,9 @@ if (window.top === window) {
     pendingCheck = true;
     setTimeout(() => {
       pendingCheck = false;
-      const l = detectLogin();
-      if ((l.hasPasswordField || l.hasLoginForm) !== lastLoginState) schedule(1200);
+      // An analysis already on its way is not postponed, or a page that never
+      // stops changing (an animation is enough) would never be analysed.
+      if (timer === undefined && loginStep() !== lastStep) schedule(runs < FAST_RUNS ? 1200 : SLOW_DELAY);
     }, 600);
   });
   observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'style', 'class', 'hidden'] });

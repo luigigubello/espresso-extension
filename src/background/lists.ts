@@ -4,7 +4,7 @@
 
 import bundledPsl from '../../data/public_suffix_list.dat';
 import { BUILTIN_ALLOWLIST } from '../shared/defaults.ts';
-import { hostnameOf } from '../shared/hostname.ts';
+import { isListed, parseFeed, type PhishingFeed } from '../shared/feed.ts';
 import { lookup, parsePsl, type PslRules, type SuffixResult } from '../shared/psl.ts';
 import { getSettings } from '../shared/storage.ts';
 import { fetchJson, fetchText } from './net.ts';
@@ -18,7 +18,7 @@ interface RemoteManifest {
 
 let psl: PslRules | null = null;
 let allowlist: Set<string> | null = null;
-let feed: Set<string> | null = null;
+let feed: PhishingFeed | null = null;
 
 async function stored(name: ListName): Promise<string | null> {
   const key = `list:${name}`;
@@ -43,17 +43,9 @@ export async function isAllowlisted(registrableDomain: string | null): Promise<b
   return allowlist.has(registrableDomain);
 }
 
-export async function isInPhishingFeed(hostname: string): Promise<boolean> {
-  if (!feed) {
-    const text = await stored('feed');
-    feed = new Set(
-      (text ?? '')
-        .split('\n')
-        .map((l) => hostnameOf(l.trim()) ?? l.trim().toLowerCase())
-        .filter(Boolean),
-    );
-  }
-  return feed.has(hostname);
+export async function isInPhishingFeed(url: string, popular: boolean): Promise<boolean> {
+  if (!feed) feed = parseFeed((await stored('feed')) ?? '');
+  return isListed(feed, url, popular);
 }
 
 async function sha256Hex(text: string): Promise<string> {

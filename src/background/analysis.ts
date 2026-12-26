@@ -1,7 +1,8 @@
-import { hostnameOf } from '../shared/hostname.ts';
+import { hostnameOf, matchesAny } from '../shared/hostname.ts';
 import { analyzeScript } from '../shared/heuristics.ts';
 import type { TabMessage } from '../shared/messages.ts';
-import { evaluate, legitServicesFor, type VisualMatch } from '../shared/scoring.ts';
+import { evaluate, isLoginLike, legitServicesFor, type AnalysisInput, type VisualMatch } from '../shared/scoring.ts';
+import { addHosts, addService } from '../shared/services.ts';
 import {
   getFalsePositives,
   getNavigation,
@@ -20,44 +21,59 @@ const MAX_EXTERNAL_SCRIPTS = 6;
 const MAX_REFERENCES_PER_SERVICE = 8;
 /** A new screenshot this close to an existing reference adds nothing. */
 const ALREADY_KNOWN = 0.97;
-const running = new Map<number, Promise<Verdict>>();
+const queue = new Map<number, Promise<unknown>>();
+/** Most recent analysis of each tab: older ones must not overwrite its result. */
+const latest = new Map<number, symbol>();
 const scriptCache = new Map<string, ScriptReport>();
 
-export function analyzeTab(tabId: number, signals: PageSignals): Promise<Verdict> {
-  // Chain analyses of the same tab so results arrive in order.
-  const prev = running.get(tabId) ?? Promise.resolve(null);
-  const next = prev.catch(() => null).then(() => doAnalyze(tabId, signals));
-  running.set(tabId, next);
-  next.finally(() => {
-    if (running.get(tabId) === next) running.delete(tabId);
-  });
-  return next;
-}
+/**
+ * Publishes a verdict from what is already known, then, if there is something to
+ * look up, a second one. The user may be typing a password, and the site decides
+ * how long some requests take, so the first warning never waits for the network.
+ *
+ * Returns null if the tab moved on or a newer analysis took over.
+ */
+export async function analyzeTab(tabId: number, signals: PageSignals): Promise<Verdict | null> {
+  const run = Symbol();
+  latest.set(tabId, run);
+  const publish = async (verdict: Verdict): Promise<Verdict | null> => {
+    if (latest.get(tabId) !== run || !(await isStillOn(tabId, verdict.hostname))) return null;
+    await setVerdict(tabId, verdict);
+    await updateBadge(tabId, verdict);
+    const msg: TabMessage = { type: 'verdict', verdict };
+    chrome.tabs.sendMessage(tabId, msg).catch(() => {});
+    return verdict;
+  };
 
-async function analyzeExternalScripts(urls: string[]): Promise<ScriptReport[]> {
-  const out: ScriptReport[] = [];
-  for (const url of urls.slice(0, MAX_EXTERNAL_SCRIPTS)) {
-    const cached = scriptCache.get(url);
-    if (cached) {
-      out.push(cached);
-      continue;
-    }
-    try {
-      const report = analyzeScript(await fetchText(url, 8000, 1_500_000), url);
-      if (scriptCache.size > 200) scriptCache.clear();
-      scriptCache.set(url, report);
-      out.push(report);
-    } catch {
-      // network errors are not a signal
-    }
+  // One local analysis at a time per tab, because each may take a screenshot.
+  // Lookups stay out of the queue: a slow one must not hold up the next analysis.
+  const previous = queue.get(tabId) ?? Promise.resolve();
+  const local = previous.catch(() => {}).then(() => analyzeLocally(tabId, signals));
+  queue.set(tabId, local);
+  try {
+    const input = await local;
+    if (!input) return null;
+    const lookups = pendingLookups(input);
+    const first = await publish({ ...evaluate(input), pending: !!lookups });
+    if (!first || !lookups) return first;
+    return await publish(evaluate({ ...input, ...(await lookups()) }));
+  } finally {
+    if (queue.get(tabId) === local) queue.delete(tabId);
+    if (latest.get(tabId) === run) latest.delete(tabId);
   }
-  return out;
 }
 
-async function doAnalyze(tabId: number, signals: PageSignals): Promise<Verdict> {
+async function isStillOn(tabId: number, hostname: string): Promise<boolean> {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  return !!tab && (tab.url === undefined || hostnameOf(tab.url) === hostname);
+}
+
+/** Everything that needs no network. */
+async function analyzeLocally(tabId: number, signals: PageSignals): Promise<AnalysisInput | null> {
   const tab = await chrome.tabs.get(tabId);
   const url = tab.url ?? signals.url;
   const hostname = hostnameOf(url) ?? '';
+  if (hostname !== hostnameOf(signals.url)) return null; // the tab is already on another site
   const [settings, services, falsePositives, suffix, navigation] = await Promise.all([
     getSettings(),
     getServices(),
@@ -65,55 +81,70 @@ async function doAnalyze(tabId: number, signals: PageSignals): Promise<Verdict> 
     suffixInfo(hostname),
     getNavigation(tabId),
   ]);
-  const registrableDomain = suffix.privateSuffix ? hostname : suffix.registrableDomain;
   const legit = legitServicesFor(hostname, services);
-  const loginLike = signals.hasPasswordField || signals.hasLoginForm;
-  const [inAllowlist, inPhishingFeed] = await Promise.all([
-    isAllowlisted(suffix.registrableDomain),
-    isInPhishingFeed(hostname),
-  ]);
+  const inAllowlist = await isAllowlisted(suffix.registrableDomain);
 
-  // First, because the user may scroll or type during the slower lookups.
   let visual: VisualMatch | null = null;
-  if (settings.visualMatching && loginLike && (!legit.length || settings.autoEnrollReferences)) {
+  if (settings.visualMatching && isLoginLike(signals) && (!legit.length || settings.autoEnrollReferences)) {
     const capture = await captureLogin(tabId);
     if (capture && legit.length) await enroll(capture, url, legit, services);
     else if (capture) visual = bestVisualMatch(capture.print, services, settings.visualThreshold);
   }
 
-  // External lookups only for login-like pages that are neither official nor popular.
-  const allowNetwork = loginLike && !legit.length && !inAllowlist;
-  const domain = await domainInfo(hostname, settings, allowNetwork);
-
-  const scripts = signals.inlineScripts.map((code, i) => analyzeScript(code, `inline #${i + 1}`));
-  scripts.push(...signals.cachedScripts.map((s) => analyzeScript(s.code, s.url)));
-  if (!settings.localOnly && settings.fetchExternalScripts && loginLike && !legit.length) {
-    const cached = new Set(signals.cachedScripts.map((s) => s.url));
-    scripts.push(...(await analyzeExternalScripts(signals.externalScriptUrls.filter((u) => !cached.has(u)))));
-  }
-
-  const verdict = evaluate({
+  return {
     url,
     hostname,
-    registrableDomain,
+    registrableDomain: suffix.privateSuffix ? hostname : suffix.registrableDomain,
     page: signals,
-    scripts,
-    domain,
+    scripts: [
+      ...signals.inlineScripts.map((code, i) => analyzeScript(code, `inline #${i + 1}`)),
+      ...signals.cachedScripts.map((s) => analyzeScript(s.code, s.url)),
+    ],
+    domain: await domainInfo(hostname, settings, false),
     navigation,
     inAllowlist,
-    inPhishingFeed,
+    inPhishingFeed: await isInPhishingFeed(url, inAllowlist),
     visual,
     services,
     settings,
     falsePositive: falsePositives.includes(hostname),
     now: Date.now(),
-  });
+  };
+}
 
-  await setVerdict(tabId, verdict);
-  await updateBadge(tabId, verdict);
-  const msg: TabMessage = { type: 'verdict', verdict };
-  chrome.tabs.sendMessage(tabId, msg).catch(() => {});
-  return verdict;
+/** The lookups that could add something to a local analysis, or null if there are none. */
+function pendingLookups(input: AnalysisInput): (() => Promise<Pick<AnalysisInput, 'domain' | 'scripts' | 'now'>>) | null {
+  const { hostname, settings, page, services, inAllowlist } = input;
+  if (settings.localOnly || !page || !isLoginLike(page) || legitServicesFor(hostname, services).length) return null;
+
+  // RDAP and Certificate Transparency only for sites that are not popular.
+  const domain = !inAllowlist && input.domain?.rdapStatus === 'skipped' && !input.domain.sharedPlatform;
+  const cached = new Set(page.cachedScripts.map((s) => s.url));
+  const urls = settings.fetchExternalScripts ? page.externalScriptUrls.filter((u) => !cached.has(u)) : [];
+  if (!domain && !urls.length) return null;
+
+  return async () => {
+    const [info, scripts] = await Promise.all([domainInfo(hostname, settings, !inAllowlist), analyzeExternalScripts(urls)]);
+    return { domain: info, scripts: [...input.scripts, ...scripts], now: Date.now() };
+  };
+}
+
+async function analyzeExternalScripts(urls: string[]): Promise<ScriptReport[]> {
+  const reports = await Promise.all(
+    urls.slice(0, MAX_EXTERNAL_SCRIPTS).map(async (url) => {
+      const cached = scriptCache.get(url);
+      if (cached) return cached;
+      try {
+        const report = analyzeScript(await fetchText(url, 8000, 1_500_000), url);
+        if (scriptCache.size > 200) scriptCache.clear();
+        scriptCache.set(url, report);
+        return report;
+      } catch {
+        return null; // network errors are not a signal
+      }
+    }),
+  );
+  return reports.filter((r) => r !== null);
 }
 
 /** Learns how the real login page looks on this device. */
@@ -147,24 +178,14 @@ export async function saveReferenceFromTab(
   if (!capture) throw new Error('No visible login field on this page, or the screenshot failed.');
 
   const services = await getServices();
-  let svc = serviceId ? services.find((s) => s.id === serviceId) : undefined;
-  if (!svc) {
-    const name = serviceName.trim().slice(0, 60);
-    if (!name) throw new Error('Service name is required.');
-    svc = {
-      id: crypto.randomUUID(),
-      name,
-      legitDomains: [],
-      brandKeywords: [name.toLowerCase()],
-      assetHosts: [],
-      references: [],
-      builtin: false,
-    };
-    services.push(svc);
+  const existing = serviceId ? services.find((s) => s.id === serviceId) : undefined;
+  const svc = existing ?? addService(services, serviceName, legitDomains);
+  if (existing) addHosts(existing, legitDomains);
+  if (!svc.legitDomains.length) addHosts(svc, [host]);
+  // Otherwise the page just saved would be reported as an imitation of itself.
+  if (!matchesAny(host, svc.legitDomains)) {
+    throw new Error(`${host} is not among the login hosts of ${svc.name}. Add it only if this is really its official login page.`);
   }
-  const domains = new Set([...svc.legitDomains, ...legitDomains.map((d) => d.trim().toLowerCase()).filter(Boolean)]);
-  if (!domains.size) domains.add(host);
-  svc.legitDomains = [...domains];
   addReference(svc, newReference(capture, url));
   await saveServices(services);
   return `Saved a reference for ${svc.name} (${svc.references.length} in total).`;

@@ -31,7 +31,7 @@ content script ──page-signals──▶ background ──▶ evaluate() ─�
 ```
 
 - `src/content/`: reads the DOM (`collect.ts`) and shows the banner (`banner.ts`). Top frame only.
-- `src/background/`: `analysis.ts` orchestrates; `navigation.ts` records redirects and headers; `domain.ts` combines `rdap.ts` and `ct.ts`; `lists.ts` manages the downloaded lists; `screenshot.ts` captures and compares.
+- `src/background/`: `analysis.ts` orchestrates, publishing a local verdict first (`pending: true`) and a second one after the lookups; `navigation.ts` records redirects and headers; `domain.ts` combines `rdap.ts` and `ct.ts`; `lists.ts` manages the downloaded lists; `screenshot.ts` captures and compares.
 - `src/shared/`: pure logic and types. `scoring.ts` turns signals into findings with a weight, and their sum into a level.
 - `src/ui/` + `static/ui/`: popup, settings, onboarding, false-positive confirmation. `mode.ts` is the mode choice shared by welcome page, popup and settings.
 - `scripts/build.mjs`: generates **both manifests**; there is no `manifest.json` in the source.
@@ -51,10 +51,13 @@ Security (every page is hostile)
 - The banner stays in a closed shadow root, ignores untrusted events and re-attaches itself when removed.
 - Only extension pages can change state: privileged messages check `fromExtensionPage(sender)` in `background/index.ts`. A click on the banner may open the confirmation page but must never mark a false positive by itself.
 - False positives are stored per full hostname. Trusting `foo.pages.dev` must not trust `pages.dev`.
+- Never add the current site to the login hosts of an existing service by default: the user has to type it.
 - `legitDomains` contains only hosts where credentials are really typed. Never add a domain where users can publish content (`office.com`, `sharepoint.com`, `live.com`).
 - No remote code: no `eval`, no CDN scripts, no relaxed CSP. The stores reject it.
 
 Detection
+- The first verdict never waits for the network, and `fetchWithTimeout()` reads the body inside its timeout: the site being analysed decides how long its answers take.
+- The feed never lists a popular host as a whole, only the page (`src/shared/feed.ts`): one phishing form must not flag all of `docs.google.com`.
 - Visual matching compares the area around the login field, never the whole window: most of a phone screen is blank, and blank areas made every login look alike. Test any change to `fingerprint.ts` on phone and desktop sizes, with unrelated logins too.
 - Every built-in service needs references for both the desktop and the phone layout in `data/builtin-references.json`. To create one, save the real page from the popup at each window size and copy `print` from the exported backup.
 - Missing data is not suspicious. A TLD without RDAP or a lookup that fails adds no points.

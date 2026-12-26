@@ -23,6 +23,8 @@ export interface Verdict {
   analyzedAt: number;
   /** True when the user marked this hostname as a false positive. */
   falsePositive: boolean;
+  /** True while network lookups are still running: a second verdict will follow. */
+  pending: boolean;
 }
 
 /** Signals collected by the content script from the DOM. */

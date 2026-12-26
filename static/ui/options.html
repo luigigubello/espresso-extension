@@ -44,7 +44,16 @@
 
   <section class="card">
     <h2>Protected services</h2>
-    <p class="muted">Each service has the hosts where its login is legitimate and the screenshots used for comparison. Add new ones from the toolbar popup while you are on the real login page.</p>
+    <p class="muted">Each service has the hosts where its login is legitimate and the screenshots used for comparison.</p>
+    <h3>Add a login page</h3>
+    <p class="muted">Your bank, your company, any site you want to protect. Paste the address of its real login page, from a bookmark or typed by hand, never from a link in a message. You can also use the toolbar popup while you are on that page.</p>
+    <label for="new-name">Name</label>
+    <input type="text" id="new-name" maxlength="60" placeholder="e.g. Poste Italiane">
+    <label for="new-url">Address of the login page</label>
+    <input type="text" id="new-url" inputmode="url" placeholder="https://">
+    <div class="row"><button id="add-login">Add and open the page</button></div>
+    <div id="add-status" class="status"></div>
+    <h3>Your services</h3>
     <div id="services"></div>
   </section>
 

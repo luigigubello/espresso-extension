@@ -41,6 +41,10 @@ export interface AnalysisInput {
 
 const DAY = 24 * 60 * 60 * 1000;
 
+export function isLoginLike(page: PageSignals): boolean {
+  return page.hasPasswordField || page.hasLoginForm;
+}
+
 export function legitServicesFor(host: string, services: readonly ProtectedService[]): ProtectedService[] {
   return services.filter((s) => matchesAny(host, s.legitDomains));
 }
@@ -53,7 +57,7 @@ export function evaluate(input: AnalysisInput): Verdict {
   const host = input.hostname;
   const legit = legitServicesFor(host, input.services);
   const page = input.page;
-  const loginLike = !!page && (page.hasPasswordField || page.hasLoginForm);
+  const loginLike = !!page && isLoginLike(page);
 
   if (legit.length) {
     add('service.legit', 'info', -100, `Official ${legit.map((s) => s.name).join(', ')} domain.`);
@@ -167,5 +171,6 @@ export function evaluate(input: AnalysisInput): Verdict {
     findings: f,
     analyzedAt: input.now,
     falsePositive: input.falsePositive,
+    pending: false,
   };
 }

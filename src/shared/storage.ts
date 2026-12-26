@@ -38,6 +38,15 @@ export async function saveServices(services: ProtectedService[]): Promise<void> 
   await local().set({ services });
 }
 
+/** Changes one service without overwriting what was saved meanwhile (e.g. a new reference). */
+export async function updateService(id: string, change: (s: ProtectedService) => void): Promise<void> {
+  const services = await getServices();
+  const service = services.find((s) => s.id === id);
+  if (!service) return;
+  change(service);
+  await saveServices(services);
+}
+
 /** False positives are stored per full hostname, never per registrable domain. */
 export async function getFalsePositives(): Promise<string[]> {
   return getLocal<string[]>('falsePositives', []);

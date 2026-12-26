@@ -9,7 +9,9 @@ Running inside the user's browser has one big advantage over a scanner: the page
 
 ## How it works
 
-The analysis starts on every page, but the expensive and network-bound checks only run on pages that look like a login (password field, or e-mail field plus a "Sign in / Next / Accedi" button) and are neither an official login host nor a popular domain.
+The analysis starts on every page, and again when a login form appears or moves on to the password step. But the expensive and network-bound checks only run on pages that look like a login (password field, or e-mail field plus a "Sign in / Next / Accedi" button) and are neither an official login host nor a popular domain.
+
+On those pages the first verdict uses only what is already in the browser, so the warning never waits for the network. A second verdict follows when the lookups are done: a site that answers slowly on purpose can delay its own details, not the warning.
 
 | Area | Signal | Where |
 | --- | --- | --- |
@@ -35,7 +37,7 @@ Each finding adds (or removes) points; the totals for "suspicious" and "probably
 The extension takes a screenshot, finds the login field and looks at an area of 360x420 CSS pixels around it: logo, title, field, links, button. It does not compare whole windows, because a login card looks the same around its field on a large monitor and on a phone, while everything else changes. The area becomes a coarse 36x42 grid of colour differences from the background (`src/shared/fingerprint.ts`), and the image is discarded. If the grid is close enough to a reference and the site is not one of the service's own hosts, the page is flagged.
 
 - **Microsoft** is protected from the start, with built-in references for the desktop and phone layouts of `login.microsoftonline.com` and `login.live.com` (`data/builtin-references.json`, one fingerprint per layout).
-- **Any other service**: open its real login page and press **Save screenshot** in the popup. The desktop reference often matches the phone layout too. To be sure, import the backup on the phone (Settings, Backup) and open the real login page there once: the extension adds the phone layout by itself.
+- **Any other service** (your bank, your company): paste the address of its real login page in the settings, under *Add a login page*. The page opens and the extension saves how it looks. Or, while you are on the real page, press **Save screenshot** in the popup. The desktop reference often matches the phone layout too. To be sure, import the backup on the phone (Settings, Backup) and open the real login page there once: the extension adds the phone layout by itself.
 - When you visit a real login page that looks different from the saved ones (a new design, another language, the password step), a reference is added automatically.
 
 ### Warning banner and false positives
@@ -92,7 +94,11 @@ Dependencies are for development only (esbuild, TypeScript, type definitions, pl
 
 ### Lists (`lists` branch)
 
-`.github/workflows/lists.yml` runs daily and builds `psl.dat`, `tranco.txt`, `feed.txt` and `manifest.json` (with SHA-256 checksums). It force-pushes them as a single orphan commit to the `lists` branch, so the repository history does not grow. The extension downloads them from `https://raw.githubusercontent.com/<owner>/<repo>/lists/` (`listsBaseUrl` in `src/shared/defaults.ts`, also editable in the settings).
+`.github/workflows/lists.yml` runs daily and builds `psl.dat`, `tranco.txt`, `feed.txt` and `manifest.json` (with SHA-256 checksums). It force-pushes them as a single orphan commit to the `lists` branch, so the repository history does not grow.
+
+On popular domains, where anyone can publish (`docs.google.com`), the feed lists single pages; elsewhere it lists whole hosts (`src/shared/feed.ts`).
+
+The extension downloads them from `https://raw.githubusercontent.com/<owner>/<repo>/lists/` (`listsBaseUrl` in `src/shared/defaults.ts`, also editable in the settings).
 
 The workflow is split in two jobs: `build` downloads the sources and runs the script with read-only permissions; `publish` has `contents: write`, checks out no code and only pushes `HEAD:refs/heads/lists`.
 

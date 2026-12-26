@@ -6,7 +6,10 @@ import {
   removeFalsePositive,
   saveServices,
   saveSettings,
+  updateService,
 } from '../shared/storage.ts';
+import { hostnameOf } from '../shared/hostname.ts';
+import { addService, parseLoginUrl } from '../shared/services.ts';
 import type { ProtectedService, Settings } from '../shared/types.ts';
 import { $, el } from './common.ts';
 import { renderModeChoice } from './mode.ts';
@@ -47,19 +50,22 @@ async function storeSettings(): Promise<void> {
   $('settings-status').textContent = 'Saved.';
 }
 
-function serviceCard(svc: ProtectedService, all: ProtectedService[]): HTMLElement {
+/** True while a service has changes that were not saved. */
+let editing = false;
+
+function serviceCard(svc: ProtectedService): HTMLElement {
   const domains = el('textarea');
   domains.value = svc.legitDomains.join('\n');
   const keywords = el('input');
   keywords.type = 'text';
   keywords.value = svc.brandKeywords.join(', ');
+  for (const input of [domains, keywords]) input.addEventListener('input', () => (editing = true));
 
   const refs = el('table');
   for (const r of svc.references) {
     const del = el('button', { className: 'secondary', textContent: 'Delete' });
     del.addEventListener('click', async () => {
-      svc.references = svc.references.filter((x) => x.id !== r.id);
-      await saveServices(all);
+      await updateService(svc.id, (s) => (s.references = s.references.filter((x) => x.id !== r.id)));
       await renderServices();
     });
     refs.append(
@@ -75,9 +81,10 @@ function serviceCard(svc: ProtectedService, all: ProtectedService[]): HTMLElemen
 
   const save = el('button', { textContent: 'Save' });
   save.addEventListener('click', async () => {
-    svc.legitDomains = domains.value.split('\n').map((d) => d.trim().toLowerCase()).filter(Boolean);
-    svc.brandKeywords = keywords.value.split(',').map((k) => k.trim().toLowerCase()).filter(Boolean);
-    await saveServices(all);
+    await updateService(svc.id, (s) => {
+      s.legitDomains = domains.value.split('\n').map((d) => d.trim().toLowerCase()).filter(Boolean);
+      s.brandKeywords = keywords.value.split(',').map((k) => k.trim().toLowerCase()).filter(Boolean);
+    });
     await renderServices();
   });
   const row = el('div', { className: 'row' }, save);
@@ -85,7 +92,7 @@ function serviceCard(svc: ProtectedService, all: ProtectedService[]): HTMLElemen
     const remove = el('button', { className: 'danger', textContent: 'Remove service' });
     remove.addEventListener('click', async () => {
       if (!confirm(`Remove ${svc.name} and its references?`)) return;
-      await saveServices(all.filter((s) => s.id !== svc.id));
+      await saveServices((await getServices()).filter((s) => s.id !== svc.id));
       await renderServices();
     });
     row.append(remove);
@@ -107,7 +114,27 @@ function serviceCard(svc: ProtectedService, all: ProtectedService[]): HTMLElemen
 
 async function renderServices(): Promise<void> {
   const services = await getServices();
-  $('services').replaceChildren(...services.map((s) => serviceCard(s, services)));
+  editing = false;
+  $('services').replaceChildren(...services.map((s) => serviceCard(s)));
+}
+
+/** Adds a service from the address of its login page, then opens the page to learn how it looks. */
+async function addLogin(): Promise<void> {
+  const name = $('new-name') as HTMLInputElement;
+  const address = $('new-url') as HTMLInputElement;
+  const url = parseLoginUrl(address.value);
+  if (!url) throw new Error('This is not a web address.');
+  const services = await getServices();
+  const service = addService(services, name.value, [hostnameOf(url)!]);
+  await saveServices(services);
+  await renderServices();
+  name.value = address.value = '';
+  const { visualMatching, autoEnrollReferences } = await getSettings();
+  $('add-status').textContent =
+    visualMatching && autoEnrollReferences
+      ? `${service.name} added. Its login page is open in a new tab: Espresso saves how it looks as soon as the form is visible.`
+      : `${service.name} added. To compare screenshots too, save its login page from the toolbar popup.`;
+  await chrome.tabs.create({ url });
 }
 
 async function renderFalsePositives(): Promise<void> {
@@ -165,6 +192,13 @@ async function main(): Promise<void> {
     $('settings-status').textContent = 'Updating…';
     const res = await send({ type: 'update-lists' });
     $('settings-status').textContent = res.ok ? (res.message ?? 'Done.') : `Error: ${res.error}`;
+  });
+  $('add-login').addEventListener('click', () => {
+    addLogin().catch((e) => ($('add-status').textContent = `Error: ${e instanceof Error ? e.message : String(e)}`));
+  });
+  // A login page visited in another tab may have added a reference.
+  chrome.storage.onChanged.addListener((changes) => {
+    if (changes.services && !editing) renderServices();
   });
   $('export').addEventListener('click', () => exportData());
   $('import').addEventListener('change', async (e) => {

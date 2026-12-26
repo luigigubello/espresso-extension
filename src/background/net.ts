@@ -19,8 +19,16 @@ export class HttpError extends Error {
  *
  * Every request of the extension must go through here: this check is what
  * makes "local only" mode true, whatever the callers do.
+ *
+ * The body is read by `read`, inside the timeout: a hostile server can answer
+ * at once and then never finish sending the body.
  */
-export async function fetchWithTimeout(url: string, timeoutMs = 8000, init: RequestInit = {}): Promise<Response> {
+export async function fetchWithTimeout<T>(
+  url: string,
+  read: (res: Response) => Promise<T>,
+  timeoutMs = 8000,
+  init: RequestInit = {},
+): Promise<T> {
   if ((await getSettings()).localOnly) throw new LocalOnlyError();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -33,21 +41,34 @@ export async function fetchWithTimeout(url: string, timeoutMs = 8000, init: Requ
       signal: ctrl.signal,
     });
     if (!res.ok) throw new HttpError(res.status, url);
-    return res;
+    return await read(res);
   } finally {
     clearTimeout(timer);
   }
 }
 
+/** Reads at most `maxBytes` of the body and drops the rest without downloading it. */
+export async function readText(res: Response, maxBytes: number): Promise<string> {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let left = maxBytes;
+  while (left > 0) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    text += decoder.decode(value.subarray(0, left), { stream: true });
+    left -= value.length;
+  }
+  reader.cancel().catch(() => {});
+  return text;
+}
+
 export async function fetchJson<T>(url: string, timeoutMs?: number): Promise<T> {
-  const res = await fetchWithTimeout(url, timeoutMs, { headers: { accept: 'application/rdap+json, application/json' } });
-  return (await res.json()) as T;
+  const headers = { accept: 'application/rdap+json, application/json' };
+  return fetchWithTimeout(url, async (res) => JSON.parse(await readText(res, 20_000_000)) as T, timeoutMs, { headers });
 }
 
 export async function fetchText(url: string, timeoutMs?: number, maxBytes = 5_000_000): Promise<string> {
-  const res = await fetchWithTimeout(url, timeoutMs);
-  const len = Number(res.headers.get('content-length') ?? '0');
-  if (len > maxBytes) throw new Error(`Response too large: ${len} bytes`);
-  const text = await res.text();
-  return text.length > maxBytes ? text.slice(0, maxBytes) : text;
+  return fetchWithTimeout(url, (res) => readText(res, maxBytes), timeoutMs);
 }

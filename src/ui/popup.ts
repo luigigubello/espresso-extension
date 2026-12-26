@@ -1,4 +1,4 @@
-import { hostnameOf } from '../shared/hostname.ts';
+import { hostnameOf, matchesAny } from '../shared/hostname.ts';
 import { send } from '../shared/messages.ts';
 import { getServices } from '../shared/storage.ts';
 import { $, el, renderVerdict } from './common.ts';
@@ -15,13 +15,17 @@ async function main(): Promise<void> {
 
   const refresh = async () => {
     const res = await send({ type: 'get-verdict', tabId });
-    renderVerdict(verdictBox, res.ok ? res.verdict : null);
+    const verdict = res.ok ? res.verdict : null;
+    renderVerdict(verdictBox, verdict);
+    $('save-warning').hidden = verdict?.level !== 'suspicious' && verdict?.level !== 'dangerous';
   };
   await refresh();
+  chrome.storage.onChanged.addListener((changes) => {
+    if (changes[`verdict:${tabId}`]) refresh();
+  });
 
   const reanalyze = async () => {
     await send({ type: 'reanalyze', tabId });
-    setTimeout(refresh, 2500);
   };
   $('reanalyze').addEventListener('click', reanalyze);
   await renderModeChoice($('mode'), reanalyze, { compact: true });
@@ -41,11 +45,12 @@ async function main(): Promise<void> {
   const sync = () => {
     const svc = services.find((s) => s.id === select.value);
     $('new-service').hidden = !!svc;
-    const list = new Set(svc?.legitDomains ?? []);
-    if (host) list.add(host);
-    domains.value = [...list].join('\n');
+    // This site is proposed only for a new service: adding it to an existing one
+    // means trusting it with that login, so the user has to type it.
+    domains.value = (svc?.legitDomains ?? [host]).join('\n');
   };
   select.addEventListener('change', sync);
+  select.value = services.find((s) => matchesAny(host, s.legitDomains))?.id ?? '';
   sync();
 
   $('save').addEventListener('click', async () => {
@@ -59,6 +64,7 @@ async function main(): Promise<void> {
       legitDomains: domains.value.split('\n'),
     });
     status.textContent = res.ok ? (res.message ?? 'Saved.') : `Error: ${res.error}`;
+    if (res.ok) await reanalyze();
   });
 }
 

@@ -1,5 +1,6 @@
 // Background entry point: a service worker on Chrome, an event page on Firefox.
 
+import { hostnameOf } from '../shared/hostname.ts';
 import type { Request, Response } from '../shared/messages.ts';
 import { addFalsePositive, clearTab, clearVerdict, getServices, getVerdict } from '../shared/storage.ts';
 import { analyzeTab, saveReferenceFromTab, updateBadge } from './analysis.ts';
@@ -25,12 +26,15 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === LIST_ALARM) updateLists().catch((e) => console.warn('List update failed', e));
 });
 
-// A new page load in a tab invalidates the previous verdict.
-chrome.tabs.onUpdated.addListener((tabId, info) => {
-  if (info.status === 'loading' && info.url) {
-    clearVerdict(tabId).catch(() => {});
-    updateBadge(tabId, null);
-  }
+// Moving to another site invalidates the previous verdict. On the same site it
+// stays until the next analysis replaces it: history.pushState() looks like a
+// page load here, and a page could use it to clear its own warning.
+chrome.tabs.onUpdated.addListener(async (tabId, info) => {
+  if (info.status !== 'loading' || !info.url) return;
+  const verdict = await getVerdict(tabId);
+  if (!verdict || verdict.hostname === hostnameOf(info.url)) return;
+  await clearVerdict(tabId);
+  await updateBadge(tabId, null);
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   clearTab(tabId).catch(() => {});

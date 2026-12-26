@@ -34,6 +34,9 @@ export function renderVerdict(container: HTMLElement, verdict: Verdict | null | 
     el('div', {}, el('span', { className: `level ${verdict.level}`, textContent: LABELS[verdict.level] }), ` score ${verdict.score}`),
     el('div', { className: 'muted', textContent: verdict.hostname }),
   );
+  if (verdict.pending) {
+    container.append(el('p', { className: 'muted', textContent: 'Still checking the age of the domain and the scripts…' }));
+  }
   if (verdict.falsePositive) {
     container.append(el('p', { className: 'muted', textContent: 'You marked this site as a false positive.' }));
   }

@@ -30,15 +30,22 @@ button.primary { background: #fff; color: #111; }
 
 let host: HTMLElement | null = null;
 let keeper: MutationObserver | null = null;
-let dismissed = false;
+/** What the banner says now, to leave it alone when a new verdict says the same. */
+let shown = '';
+let dismissed: Verdict['level'] | null = null;
 
 export interface BannerActions {
   onFalsePositive: () => void;
 }
 
 export function showBanner(verdict: Verdict, actions: BannerActions): void {
-  if (dismissed) return;
+  // Whoever dismissed "suspicious" must still see "probably phishing".
+  if (dismissed === verdict.level || dismissed === 'dangerous') return;
+  const reasons = verdict.findings.filter((x) => x.weight > 0).slice(0, 3).map((x) => x.message);
+  const content = JSON.stringify([verdict.level, reasons]);
+  if (host && shown === content) return; // do not move buttons under the pointer
   hideBanner();
+  shown = content;
   host = document.createElement('espresso-warning');
   const root = host.attachShadow({ mode: 'closed' });
   const style = document.createElement('style');
@@ -60,9 +67,9 @@ export function showBanner(verdict: Verdict, actions: BannerActions): void {
       ? 'This page is probably phishing. Do not enter your password.'
       : 'This page looks suspicious. Be careful before you sign in.';
   const ul = document.createElement('ul');
-  for (const f of verdict.findings.filter((x) => x.weight > 0).slice(0, 3)) {
+  for (const reason of reasons) {
     const li = document.createElement('li');
-    li.textContent = f.message; // textContent only: never innerHTML with page data
+    li.textContent = reason; // textContent only: never innerHTML with page data
     ul.append(li);
   }
   body.append(h1, ul);
@@ -74,7 +81,7 @@ export function showBanner(verdict: Verdict, actions: BannerActions): void {
     else location.replace('about:blank');
   });
   const dismiss = button('Dismiss', false, () => {
-    dismissed = true;
+    dismissed = verdict.level;
     hideBanner();
   });
   const fp = button('Not phishing', false, actions.onFalsePositive);
