@@ -25,6 +25,8 @@ export interface Verdict {
   analyzedAt: number;
   /** True when the user marked this hostname as a false positive. */
   falsePositive: boolean;
+  /** Host of the login form, when it is in a frame of another site. */
+  frameHost: string | null;
   /** True while network lookups are still running: a second verdict will follow. */
   pending: boolean;
 }

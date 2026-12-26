@@ -5,9 +5,10 @@
 
 import builtinReferences from '../../data/builtin-references.json' with { type: 'json' };
 import { AREA, decode, encode, fingerprint, IMAGE_H, IMAGE_W, similarity } from '../shared/fingerprint.ts';
-import type { FieldLocation, TabMessage } from '../shared/messages.ts';
+import type { FieldLocation, FrameField, TabMessage } from '../shared/messages.ts';
 import type { VisualMatch } from '../shared/scoring.ts';
 import type { ProtectedService, VisualReference } from '../shared/types.ts';
+import { frameFields } from './ask.ts';
 
 let lastCapture = 0;
 
@@ -15,27 +16,36 @@ export interface CaptureResult {
   print: Int8Array;
   viewport: { width: number; height: number };
   passwordStep: boolean;
+  /** The frame that contains the field, or null for the page itself. */
+  frameId: number | null;
 }
 
-/** Where the login field is now. The page hides our banner, if any, until it gets 'located'. */
-async function askLocation(tabId: number): Promise<FieldLocation | null> {
-  return (await chrome.tabs.sendMessage(tabId, { type: 'locate' } satisfies TabMessage)) as FieldLocation | null;
+/**
+ * Where the login fields of the page and of these frames are now. The page
+ * hides our banner, if any, until it gets 'located'.
+ */
+async function askLocations(tabId: number, frameIds: readonly number[]): Promise<Array<FieldLocation & { frameId: number | null }>> {
+  const frames = await frameFields(tabId, frameIds);
+  const message: TabMessage = { type: 'locate', frames: frames.map((f): FrameField => f.field) };
+  const found = ((await chrome.tabs.sendMessage(tabId, message, { frameId: 0 })) ?? []) as FieldLocation[];
+  return found.map((l) => ({ ...l, frameId: l.frame === null ? null : frames[l.frame]!.frameId }));
 }
 
 function showBannerAgain(tabId: number): void {
-  chrome.tabs.sendMessage(tabId, { type: 'located' } satisfies TabMessage).catch(() => {});
+  chrome.tabs.sendMessage(tabId, { type: 'located' } satisfies TabMessage, { frameId: 0 }).catch(() => {});
 }
 
-/** Like captureLogin(), without the screenshot. */
-export async function locateLogin(tabId: number): Promise<FieldLocation | null> {
-  const location = await askLocation(tabId).catch(() => null);
+/** Like captureLogins(), without the screenshot. */
+export async function locateLogins(tabId: number, frameIds: readonly number[]): Promise<FieldLocation[]> {
+  const locations = await askLocations(tabId, frameIds).catch(() => []);
   showBannerAgain(tabId);
-  return location;
+  return locations;
 }
 
-export async function captureLogin(tabId: number): Promise<CaptureResult | null> {
+/** One result for each login field on screen, all from the same screenshot. */
+export async function captureLogins(tabId: number, frameIds: readonly number[]): Promise<CaptureResult[]> {
   const tab = await chrome.tabs.get(tabId);
-  if (!tab.active || tab.windowId === undefined) return null;
+  if (!tab.active || tab.windowId === undefined) return [];
 
   // Chrome allows ~2 captures per second.
   const wait = lastCapture + 600 - Date.now();
@@ -43,24 +53,33 @@ export async function captureLogin(tabId: number): Promise<CaptureResult | null>
   lastCapture = Date.now();
 
   let dataUrl: string;
-  let location: FieldLocation | null;
+  let locations: Awaited<ReturnType<typeof askLocations>>;
   try {
-    location = await askLocation(tabId);
-    if (!location) return null;
+    locations = await askLocations(tabId, frameIds);
+    if (!locations.length) return [];
     dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
   } catch {
-    return null; // e.g. missing permission, or the user switched tab
+    return []; // e.g. missing permission, or the user switched tab
   } finally {
     showBannerAgain(tabId);
   }
   // Re-check: the user may have switched tab while we waited.
   const after = await chrome.tabs.get(tabId);
-  if (!after.active) return null;
+  if (!after.active) return [];
 
   const bitmap = await createImageBitmap(await (await fetch(dataUrl)).blob());
-  const canvas = new OffscreenCanvas(IMAGE_W, IMAGE_H);
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+  const results = locations.map((l) => ({
+    print: printAround(bitmap, l),
+    viewport: l.viewport,
+    passwordStep: l.passwordStep,
+    frameId: l.frameId,
+  }));
+  bitmap.close();
+  return results;
+}
+
+function printAround(bitmap: ImageBitmap, location: FieldLocation): Int8Array {
+  const ctx = new OffscreenCanvas(IMAGE_W, IMAGE_H).getContext('2d')!;
   // Draw the whole screenshot, scaled and moved so that the area fills the
   // canvas. What falls outside the window stays transparent.
   const scale = IMAGE_W / AREA.width; // canvas pixels per CSS pixel
@@ -74,12 +93,7 @@ export async function captureLogin(tabId: number): Promise<CaptureResult | null>
     location.viewport.width * scale,
     (location.viewport.width * bitmap.height * scale) / bitmap.width,
   );
-  bitmap.close();
-  return {
-    print: fingerprint(ctx.getImageData(0, 0, IMAGE_W, IMAGE_H).data),
-    viewport: location.viewport,
-    passwordStep: location.passwordStep,
-  };
+  return fingerprint(ctx.getImageData(0, 0, IMAGE_W, IMAGE_H).data);
 }
 
 export function newReference(capture: CaptureResult, url: string): VisualReference {

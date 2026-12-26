@@ -2,7 +2,8 @@
 
 import { hostnameOf } from '../shared/hostname.ts';
 import type { Request, Response } from '../shared/messages.ts';
-import { addFalsePositive, clearTab, clearVerdict, getServices, getVerdict } from '../shared/storage.ts';
+import { trustKey } from '../shared/frames.ts';
+import { addFalsePositive, addLoginFrame, clearTab, clearVerdict, getServices, getVerdict } from '../shared/storage.ts';
 import { analyzeTab, updateBadge } from './analysis.ts';
 import { learnLogin, measureLogin, saveReferenceFromTab } from './learn.ts';
 import { updateLists } from './lists.ts';
@@ -52,25 +53,34 @@ async function handle(req: Request, sender: chrome.runtime.MessageSender): Promi
       if (tabId === undefined || sender.frameId !== 0) return { ok: false, error: 'not a top frame' };
       return { ok: true, verdict: await analyzeTab(tabId, req.signals) };
     }
+    case 'frame-login': {
+      if (!sender.tab?.id || !sender.frameId) return { ok: false, error: 'not a frame' };
+      await addLoginFrame(sender.tab.id, sender.frameId);
+      // The page is analysed again as a whole. If it is not ready yet, it will be soon.
+      await chrome.tabs.sendMessage(sender.tab.id, { type: 'collect' }, { frameId: 0 }).catch(() => {});
+      return { ok: true };
+    }
     case 'get-verdict':
       return { ok: true, verdict: await getVerdict(req.tabId) };
     case 'reanalyze': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
-      await chrome.tabs.sendMessage(req.tabId, { type: 'collect' }).catch(() => {});
+      await chrome.tabs.sendMessage(req.tabId, { type: 'collect' }, { frameId: 0 }).catch(() => {});
       return { ok: true };
     }
     case 'open-false-positive': {
       // The banner lives in the page, which could trick the user into clicking
       // it (overlays) but cannot fake a trusted event. The final decision is
       // taken on an extension page that the website cannot touch.
-      if (!req.trusted || !sender.tab) return { ok: false, error: 'untrusted' };
-      const url = chrome.runtime.getURL(`ui/confirm.html?host=${encodeURIComponent(req.hostname)}&tab=${sender.tab.id}`);
+      if (!req.trusted || !sender.tab?.id || sender.frameId !== 0) return { ok: false, error: 'untrusted' };
+      const frame = (await getVerdict(sender.tab.id))?.frameHost ?? '';
+      const params = new URLSearchParams({ host: req.hostname, frame, tab: String(sender.tab.id) });
+      const url = chrome.runtime.getURL(`ui/confirm.html?${params}`);
       await chrome.tabs.create({ url, index: (sender.tab.index ?? 0) + 1 });
       return { ok: true };
     }
     case 'confirm-false-positive': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
-      await addFalsePositive(req.hostname);
+      await addFalsePositive(trustKey(req.hostname, req.frameHost));
       return { ok: true, message: `${req.hostname} added to false positives.` };
     }
     case 'save-reference': {

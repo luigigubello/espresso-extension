@@ -52,14 +52,14 @@ export function editServices<T>(change: (services: ProtectedService[]) => T): Pr
   }) as Promise<T>;
 }
 
-/** False positives are stored per full hostname, never per registrable domain. */
+/** False positives are stored per full hostname, never per registrable domain (see trustKey()). */
 export async function getFalsePositives(): Promise<string[]> {
   return getLocal<string[]>('falsePositives', []);
 }
 
-export async function addFalsePositive(hostname: string): Promise<void> {
+export async function addFalsePositive(key: string): Promise<void> {
   const list = new Set(await getFalsePositives());
-  list.add(hostname.toLowerCase());
+  list.add(key.toLowerCase());
   await local().set({ falsePositives: [...list].sort() });
 }
 
@@ -98,6 +98,19 @@ export async function setNavigation(tabId: number, nav: NavigationInfo): Promise
   await session().set({ [`nav:${tabId}`]: nav });
 }
 
+/** Frames that reported a login. Some may be gone: whoever uses them has to ask. */
+export async function getLoginFrameIds(tabId: number): Promise<number[]> {
+  const key = `frames:${tabId}`;
+  return ((await session().get(key))[key] as number[] | undefined) ?? [];
+}
+
+export async function addLoginFrame(tabId: number, frameId: number): Promise<void> {
+  await navigator.locks.request('frames', async () => {
+    const ids = (await getLoginFrameIds(tabId)).filter((id) => id !== frameId);
+    await session().set({ [`frames:${tabId}`]: [...ids, frameId].slice(-50) });
+  });
+}
+
 export async function getVerdict(tabId: number): Promise<Verdict | null> {
   const key = `verdict:${tabId}`;
   const r = await session().get(key);
@@ -113,5 +126,5 @@ export async function clearVerdict(tabId: number): Promise<void> {
 }
 
 export async function clearTab(tabId: number): Promise<void> {
-  await session().remove([`nav:${tabId}`, `verdict:${tabId}`]);
+  await session().remove([`nav:${tabId}`, `verdict:${tabId}`, `frames:${tabId}`]);
 }

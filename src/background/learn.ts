@@ -4,11 +4,12 @@
 import { hostnameOf, matchesAny } from '../shared/hostname.ts';
 import { legitServicesFor } from '../shared/scoring.ts';
 import { addHosts, addService, serviceNameFor } from '../shared/services.ts';
-import { editServices, getServices, getVerdict } from '../shared/storage.ts';
+import { editServices, getLoginFrameIds, getServices, getVerdict } from '../shared/storage.ts';
 import { encode } from '../shared/fingerprint.ts';
 import type { ProtectedService, Sample, Verdict } from '../shared/types.ts';
 import { suffixInfo } from './lists.ts';
-import { bestVisualMatch, captureLogin, locateLogin, newReference, serviceSimilarity, type CaptureResult } from './screenshot.ts';
+import { loginFrames } from './frames.ts';
+import { bestVisualMatch, captureLogins, locateLogins, newReference, serviceSimilarity, type CaptureResult } from './screenshot.ts';
 
 /** Room for both layouts of both steps, in a few versions (language, theme). */
 const MAX_REFERENCES_PER_SERVICE = 12;
@@ -56,9 +57,11 @@ export async function learnLogin(address: string, phone: boolean): Promise<strin
     if (!host) throw new Error('This is not a web page.');
     await refuseSuspicious(tabId, host);
     const { registrableDomain, publicSuffix } = await suffixInfo(host);
+    const hosts = await loginHosts(tabId, host, capture);
     const name = await editServices((services) => {
       // The page may belong to a known service, e.g. a company login by Microsoft.
-      const service = legitServicesFor(host, services)[0] ?? addService(services, serviceNameFor(registrableDomain ?? host, publicSuffix), [host]);
+      const service = legitServicesFor(host, services)[0] ?? addService(services, serviceNameFor(registrableDomain ?? host, publicSuffix), []);
+      addHosts(service, hosts);
       addCapture(service, capture, url);
       return service.name;
     });
@@ -66,6 +69,16 @@ export async function learnLogin(address: string, phone: boolean): Promise<strin
   } finally {
     await close();
   }
+}
+
+/**
+ * The page, and the frame with the login if it belongs to the same site (as for
+ * Apple). Not a frame of another site: anyone may be able to publish forms there.
+ */
+async function loginHosts(tabId: number, host: string, capture: CaptureResult): Promise<string[]> {
+  if (capture.frameId === null) return [host];
+  const frame = (await loginFrames(tabId, host)).find((f) => f.frameId === capture.frameId);
+  return frame && !frame.foreign ? [host, frame.host] : [host];
 }
 
 async function openPage(url: string, size: { width: number; height: number }): Promise<{ tabId: number; close: () => Promise<void> }> {
@@ -85,11 +98,12 @@ async function waitForLogin(tabId: number): Promise<CaptureResult> {
     await sleep(700);
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab) throw new Error('The window was closed before the login form appeared.');
-    const field = tab.status === 'complete' ? await locateLogin(tabId) : null;
+    const frameIds = await getLoginFrameIds(tabId);
+    const field = tab.status === 'complete' ? (await locateLogins(tabId, frameIds))[0] : null;
     covered = !!field?.covered;
     const now = field && !covered ? JSON.stringify(field) : '';
     if (now && now === before) {
-      const capture = await captureLogin(tabId);
+      const [capture] = await captureLogins(tabId, frameIds);
       if (capture) return capture;
     }
     before = now;
@@ -158,9 +172,10 @@ export async function saveReferenceFromTab(
   const url = (await chrome.tabs.get(tabId)).url ?? '';
   const host = hostnameOf(url);
   if (!host) throw new Error('This page cannot be saved as a reference.');
-  const capture = await captureLogin(tabId);
+  const [capture] = await captureLogins(tabId, await getLoginFrameIds(tabId));
   if (!capture) throw new Error('No visible login field on this page, or the screenshot failed.');
 
+  const hosts = await loginHosts(tabId, host, capture);
   return editServices((services) => {
     const existing = serviceId ? services.find((s) => s.id === serviceId) : undefined;
     const service = existing ?? addService(services, serviceName, legitDomains);
@@ -170,6 +185,7 @@ export async function saveReferenceFromTab(
     if (!matchesAny(host, service.legitDomains)) {
       throw new Error(`${host} is not among the login hosts of ${service.name}. Add it only if this is really its official login page.`);
     }
+    addHosts(service, hosts);
     addCapture(service, capture, url);
     return `Saved for ${service.name}.`;
   });

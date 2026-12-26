@@ -22,11 +22,23 @@ export interface VisualMatch {
   similarity: number;
 }
 
+/** A frame of another site that contains the login form. */
+export interface FrameInfo {
+  host: string;
+  registrableDomain: string | null;
+  inAllowlist: boolean;
+  domain: DomainInfo | null;
+}
+
 export interface AnalysisInput {
   url: string;
   hostname: string;
   registrableDomain: string | null;
+  /** The page together with the login forms in its frames (see mergeSignals()). */
   page: PageSignals | null;
+  frame: FrameInfo | null;
+  /** Name of the service whose official login is shown in a frame. */
+  officialFrame: string | null;
   scripts: ScriptReport[];
   domain: DomainInfo | null;
   navigation: NavigationInfo | null;
@@ -49,6 +61,21 @@ export function legitServicesFor(host: string, services: readonly ProtectedServi
   return services.filter((s) => matchesAny(host, s.legitDomains));
 }
 
+/** The part of an address that imitates a service, if any. */
+function imitation(
+  site: { host: string; registrableDomain: string | null; popular: boolean; domain: DomainInfo | null },
+  service: ProtectedService,
+): string | null {
+  if (site.popular || isIpAddress(site.host)) return null;
+  const platform = site.domain?.sharedPlatform;
+  // Other subdomains of the brand's own domains do not imitate the brand.
+  if (!platform && site.registrableDomain && service.legitDomains.some((l) => matchesDomain(l, site.registrableDomain!))) return null;
+  // Drop the suffix, which the site owner does not choose (.com, .github.io).
+  const suffix = platform ?? site.host.slice(site.host.lastIndexOf('.') + 1);
+  const name = site.host.endsWith(`.${suffix}`) ? site.host.slice(0, -suffix.length - 1) : site.host;
+  return findLookalike(name, service.brandKeywords);
+}
+
 export function evaluate(input: AnalysisInput): Verdict {
   const f: Finding[] = [];
   /** `plain` is for everybody, `message` adds the details for the advanced view. */
@@ -59,6 +86,9 @@ export function evaluate(input: AnalysisInput): Verdict {
   const legit = legitServicesFor(host, input.services);
   const page = input.page;
   const loginLike = !!page && isLoginLike(page);
+  const frame = legit.length ? null : input.frame;
+  // The fame of a site does not cover a login that somebody else shows on it.
+  const popular = input.inAllowlist && (!frame || frame.inAllowlist);
 
   if (legit.length) {
     add('service.legit', 'info', -100, `This is an official ${legit.map((s) => s.name).join(', ')} address.`, `Official ${legit.map((s) => s.name).join(', ')} domain.`);
@@ -70,30 +100,34 @@ export function evaluate(input: AnalysisInput): Verdict {
   if (isIpAddress(host) && loginLike) add('domain.ip', 'high', 30, 'The address is a number instead of a name. Real login pages do not do that.', 'Login page served from a bare IP address.');
   if (/^xn--|\.xn--/.test(host)) add('domain.punycode', 'medium', 15, 'The address contains unusual letters that can imitate others.', 'Hostname uses punycode (possible look-alike characters).');
 
-  const d = input.domain;
-  if (loginLike && !legit.length && !input.inAllowlist && !isIpAddress(host)) {
-    // Drop the suffix, which the site owner does not choose (.com, .github.io).
-    const suffix = d?.sharedPlatform ?? host.slice(host.lastIndexOf('.') + 1);
-    const name = host.endsWith(`.${suffix}`) ? host.slice(0, -suffix.length - 1) : host;
+  // Both the address that the user sees and the one that gets the password.
+  const sites = [
+    { host, registrableDomain: input.registrableDomain, popular: input.inAllowlist, domain: input.domain },
+    ...(frame ? [{ ...frame, popular: frame.inAllowlist }] : []),
+  ];
+  if (loginLike && !legit.length) {
     for (const s of input.services) {
-      // Other subdomains of the brand's own domains do not imitate the brand.
-      const own = !d?.sharedPlatform && !!input.registrableDomain && s.legitDomains.some((l) => matchesDomain(l, input.registrableDomain!));
-      const part = own ? null : findLookalike(name, s.brandKeywords);
+      const part = sites.map((site) => imitation(site, s)).find(Boolean);
       if (part) add(`domain.lookalike.${s.id}`, 'high', 30, `The address imitates ${s.name} ("${part}").`);
     }
   }
-  if (d?.sharedPlatform && loginLike) {
-    add('domain.shared-platform', 'medium', 15, `The page is on ${d.sharedPlatform}, where anyone can publish a site.`, `Login page hosted on a shared platform (${d.sharedPlatform}).`);
+  const platform = sites.map((site) => site.domain?.sharedPlatform).find(Boolean);
+  if (platform && loginLike) {
+    add('domain.shared-platform', 'medium', 15, `The page is on ${platform}, where anyone can publish a site.`, `Login page hosted on a shared platform (${platform}).`);
   }
+  const d = sites
+    .map((site) => site.domain)
+    .filter((x) => !!x?.createdAt)
+    .sort((x, y) => y!.createdAt! - x!.createdAt!)[0];
   if (d?.createdAt) {
     const ageDays = Math.floor((input.now - d.createdAt) / DAY);
-    const src = d.createdAtSource === 'rdap' ? 'registration date' : `first certificate (${d.createdAtSource})`;
+    const src = `${d.registrableDomain}, ${d.createdAtSource === 'rdap' ? 'registration date' : `first certificate (${d.createdAtSource})`}`;
     if (ageDays < 7) add('domain.very-young', 'high', 40, `This site is brand new: ${ageDays} day(s) old.`, `Domain is ${ageDays} day(s) old (${src}).`);
     else if (ageDays < 30) add('domain.young', 'medium', 25, `This site is very new: ${ageDays} days old.`, `Domain is ${ageDays} days old (${src}).`);
     else if (ageDays < 180) add('domain.recent', 'low', 8, `This site is only about ${Math.round(ageDays / 30)} months old.`, `Domain is about ${Math.round(ageDays / 30)} months old (${src}).`);
   }
 
-  if (input.inAllowlist && !legit.length) {
+  if (popular && !legit.length) {
     add('domain.popular', 'info', -25, 'This is a well-known site.', 'Domain is among the most visited websites.');
   }
 
@@ -113,6 +147,12 @@ export function evaluate(input: AnalysisInput): Verdict {
   if (page) {
     if (page.hasTurnstile && loginLike) {
       add('page.turnstile-login', 'medium', 15, 'There is an "I am not a robot" check in front of the login, as on many phishing pages.', 'Captcha gate in front of a login form (common in phishing kits).');
+    }
+    if (frame && loginLike) {
+      add('page.login-frame', 'low', 10, `The login form belongs to another site (${frame.host}), shown inside this page.`, `Login form in a frame from another site (${frame.host}).`);
+    }
+    if (input.officialFrame) {
+      add('page.official-frame', 'info', 0, `The login form is the official one of ${input.officialFrame}, shown inside this page.`);
     }
     const foreignAction = page.formActionHosts.filter((h) => h !== host && !matchesAny(h, legit.flatMap((s) => s.legitDomains)));
     if (loginLike && foreignAction.length) {
@@ -175,6 +215,7 @@ export function evaluate(input: AnalysisInput): Verdict {
     findings: f,
     analyzedAt: input.now,
     falsePositive: input.falsePositive,
+    frameHost: frame?.host ?? null,
     pending: false,
   };
 }

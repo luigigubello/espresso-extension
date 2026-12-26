@@ -1,7 +1,7 @@
 // Collects page signals from the DOM. Runs in the content script.
 
 import { looksLikeTurnstile, normalizeText } from '../shared/heuristics.ts';
-import type { FieldLocation } from '../shared/messages.ts';
+import type { FieldLocation, FrameField } from '../shared/messages.ts';
 import type { PageSignals } from '../shared/types.ts';
 
 const MAX_TEXT = 20_000;
@@ -14,7 +14,7 @@ const IDENTIFIER_FIELD = /e-?mail|user(name)?|login|account|phone|utente/i;
 
 function host(u: string): string | null {
   try {
-    const url = new URL(u, location.href);
+    const url = new URL(u, document.baseURI);
     return url.protocol === 'http:' || url.protocol === 'https:' ? url.hostname.toLowerCase() : null;
   } catch {
     return null;
@@ -39,24 +39,121 @@ function visibleIdentifiers(root: ParentNode): HTMLInputElement[] {
   );
 }
 
-/** Where the first field of the login form is now, or null if it is not on screen. */
-export function locateLoginField(): FieldLocation | null {
+function findLoginField(): { field: HTMLInputElement; passwordStep: boolean } | null {
   const password = [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')].find(isVisible);
   // Next to a password, the e-mail field of a newsletter form does not count.
   const field = visibleIdentifiers(password ? (password.form ?? document) : document)[0] ?? password;
-  if (!field) return null;
-  const r = field.getBoundingClientRect();
+  return field ? { field, passwordStep: field === password } : null;
+}
+
+/** Something else, such as a cookie notice, is in front of the field. */
+function isCovered(field: HTMLInputElement, r: DOMRect): boolean {
+  const front = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  // Labels and icons of the form itself are often drawn over the field.
+  const form = field.form ?? field.parentElement?.parentElement ?? field;
+  return !!front && !form.contains(front);
+}
+
+/** In a frame: where the first field of the login form is, or null if it is not on screen. */
+export function locateInFrame(): FrameField | null {
+  const login = findLoginField();
+  if (!login) return null;
+  const r = login.field.getBoundingClientRect();
+  if (r.left < 0 || r.top < 0 || r.left >= innerWidth || r.bottom > innerHeight) return null;
+  let at = { x: r.left, y: r.top };
+  // Climb as far as the browser allows, that is through frames of the same origin.
+  let win: Window = window;
+  while (win.parent !== win) {
+    const frame = frameElementOf(win);
+    if (!frame) break;
+    at = toOuter(frame, at);
+    win = win.parent;
+  }
+  return {
+    ...at,
+    width: r.width,
+    height: r.height,
+    passwordStep: login.passwordStep,
+    covered: isCovered(login.field, r),
+    frame: win.parent === win ? null : { width: win.innerWidth, height: win.innerHeight, url: win.location.href },
+  };
+}
+
+function frameElementOf(win: Window): HTMLElement | null {
+  try {
+    return win.frameElement as HTMLElement | null;
+  } catch {
+    return null; // the parent is of another origin
+  }
+}
+
+/** From a position inside a frame to the same position in the document that contains it. */
+function toOuter(frame: HTMLElement, at: { x: number; y: number }): { x: number; y: number } {
+  const r = frame.getBoundingClientRect();
+  const st = getComputedStyle(frame);
+  const scale = frame.offsetWidth ? r.width / frame.offsetWidth : 1;
+  return {
+    x: r.left + (frame.clientLeft + parseFloat(st.paddingLeft) + at.x) * scale,
+    y: r.top + (frame.clientTop + parseFloat(st.paddingTop) + at.y) * scale,
+  };
+}
+
+/**
+ * The element of a frame that described itself. The browser does not say which
+ * one it is, but the size of the frame does. Null if it is not certain, for
+ * example for a frame inside a frame of another site.
+ */
+function findFrameElement(frame: { width: number; height: number; url: string }): HTMLIFrameElement | null {
+  const sameSize = [...document.querySelectorAll<HTMLIFrameElement>('iframe, frame')].filter((f) => {
+    const st = getComputedStyle(f);
+    const width = f.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+    const height = f.clientHeight - parseFloat(st.paddingTop) - parseFloat(st.paddingBottom);
+    return Math.abs(width - frame.width) <= 1 && Math.abs(height - frame.height) <= 1;
+  });
+  const sameUrl = sameSize.filter((f) => f.src === frame.url);
+  if (sameUrl.length === 1) return sameUrl[0]!;
+  return sameSize.length === 1 ? sameSize[0]! : null;
+}
+
+/** In the page: false only for the frames that are surely hidden. */
+export function visibleFrames(frames: Array<FrameField | null>): boolean[] {
+  return frames.map((f) => {
+    const element = f?.frame && findFrameElement(f.frame);
+    return !element || isVisible(element);
+  });
+}
+
+/** In the page: the login fields that are on screen now, first its own and then those of its frames. */
+export function locateLoginFields(frames: FrameField[]): FieldLocation[] {
   // With pinch zoom, the screenshot shows only the visual viewport.
   const vv = window.visualViewport;
   const zoomed = !!vv && vv.scale > 1.01;
   const viewport = zoomed ? { width: vv.width, height: vv.height } : { width: innerWidth, height: innerHeight };
-  const x = r.left - (zoomed ? vv.offsetLeft : 0);
-  const y = r.top - (zoomed ? vv.offsetTop : 0);
-  if (x < 0 || y < 0 || x >= viewport.width || y + r.height > viewport.height) return null;
-  const front = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-  // Labels and icons of the form itself are often drawn over the field.
-  const form = field.form ?? field.parentElement?.parentElement ?? field;
-  return { x, y, width: r.width, height: r.height, viewport, passwordStep: field === password, covered: !!front && !form.contains(front) };
+  const found: FieldLocation[] = [];
+  const add = (r: Omit<FieldLocation, 'viewport'>) => {
+    const x = r.x - (zoomed ? vv.offsetLeft : 0);
+    const y = r.y - (zoomed ? vv.offsetTop : 0);
+    if (x >= 0 && y >= 0 && x < viewport.width && y + r.height <= viewport.height) found.push({ ...r, x, y, viewport });
+  };
+
+  const own = findLoginField();
+  if (own) {
+    const r = own.field.getBoundingClientRect();
+    add({ x: r.left, y: r.top, width: r.width, height: r.height, passwordStep: own.passwordStep, covered: isCovered(own.field, r), frame: null });
+  }
+  for (const [i, f] of frames.entries()) {
+    const { width, height, passwordStep } = f;
+    if (!f.frame) {
+      add({ x: f.x, y: f.y, width, height, passwordStep, covered: f.covered, frame: i });
+      continue;
+    }
+    const element = findFrameElement(f.frame);
+    if (!element || !isVisible(element)) continue;
+    const at = toOuter(element, f);
+    const front = document.elementFromPoint(at.x + width / 2, at.y + height / 2);
+    add({ ...at, width, height, passwordStep, covered: f.covered || (!!front && front !== element), frame: i });
+  }
+  return found;
 }
 
 export function detectLogin(): { hasPasswordField: boolean; hasLoginForm: boolean } {
@@ -83,7 +180,7 @@ const MAX_CACHED_TOTAL = 1_500_000;
  * Scripts from other origins cannot be read this way.
  */
 export async function readCachedScripts(urls: string[]): Promise<PageSignals['cachedScripts']> {
-  const sameOrigin = urls.filter((u) => new URL(u).origin === location.origin).slice(0, MAX_CACHED_SCRIPTS);
+  const sameOrigin = urls.filter((u) => new URL(u).origin === self.origin).slice(0, MAX_CACHED_SCRIPTS);
   const out: PageSignals['cachedScripts'] = [];
   let total = 0;
   for (const url of sameOrigin) {

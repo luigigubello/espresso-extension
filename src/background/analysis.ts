@@ -1,7 +1,8 @@
+import { mergeSignals, trustKey } from '../shared/frames.ts';
 import { hostnameOf } from '../shared/hostname.ts';
 import { analyzeScript } from '../shared/heuristics.ts';
 import type { TabMessage } from '../shared/messages.ts';
-import { evaluate, isLoginLike, legitServicesFor, type AnalysisInput, type VisualMatch } from '../shared/scoring.ts';
+import { evaluate, isLoginLike, legitServicesFor, type AnalysisInput, type FrameInfo, type VisualMatch } from '../shared/scoring.ts';
 import {
   getFalsePositives,
   getNavigation,
@@ -9,14 +10,15 @@ import {
   getSettings,
   setVerdict,
 } from '../shared/storage.ts';
-import type { PageSignals, ScriptReport, Verdict } from '../shared/types.ts';
+import type { DomainInfo, PageSignals, ScriptReport, Settings, Verdict } from '../shared/types.ts';
 import { domainInfo } from './domain.ts';
+import { loginFrames } from './frames.ts';
 import { asUnknown, enroll } from './learn.ts';
 import { isAllowlisted, isInPhishingFeed, suffixInfo } from './lists.ts';
 import { fetchText } from './net.ts';
-import { bestVisualMatch, captureLogin } from './screenshot.ts';
+import { bestVisualMatch, captureLogins } from './screenshot.ts';
 
-const MAX_EXTERNAL_SCRIPTS = 6;
+const MAX_EXTERNAL_SCRIPTS = 18; // 6 for each of the first documents, see mergeSignals()
 const queue = new Map<number, Promise<unknown>>();
 /** Most recent analysis of each tab: older ones must not overwrite its result. */
 const latest = new Map<number, symbol>();
@@ -37,7 +39,7 @@ export async function analyzeTab(tabId: number, signals: PageSignals): Promise<V
     await setVerdict(tabId, verdict);
     await updateBadge(tabId, verdict);
     const msg: TabMessage = { type: 'verdict', verdict };
-    chrome.tabs.sendMessage(tabId, msg).catch(() => {});
+    chrome.tabs.sendMessage(tabId, msg, { frameId: 0 }).catch(() => {});
     return verdict;
   };
 
@@ -83,48 +85,86 @@ async function analyzeLocally(tabId: number, signals: PageSignals): Promise<Anal
   const legit = measuring ? [] : official;
   const inAllowlist = await isAllowlisted(suffix.registrableDomain);
 
+  // The official login of a service, shown inside another page, takes care of
+  // itself: the page cannot read it. Everything else counts as part of the page.
+  const allFrames = await loginFrames(tabId, hostname);
+  const officialFrames = allFrames.filter((f) => legitServicesFor(f.host, services).length);
+  const frames = legit.length ? allFrames : allFrames.filter((f) => !officialFrames.includes(f));
+  const page = mergeSignals(signals, frames);
+  const foreign = frames.find((f) => f.foreign);
+  const frame = foreign ? await describeFrame(foreign.host, settings) : null;
+
   let visual: VisualMatch | null = null;
-  if (settings.visualMatching && isLoginLike(signals) && (!legit.length || settings.autoEnrollReferences)) {
-    const capture = await captureLogin(tabId);
-    if (capture && legit.length) await enroll(capture, url, legit);
-    else if (capture) visual = bestVisualMatch(capture.print, services, settings.visualThreshold);
+  if (settings.visualMatching && isLoginLike(page) && (!legit.length || settings.autoEnrollReferences)) {
+    const captures = await captureLogins(tabId, frames.map((f) => f.frameId));
+    if (legit.length) {
+      // A form of another site inside an official page says nothing about its look.
+      const own = captures.find((c) => !frames.some((f) => f.foreign && f.frameId === c.frameId));
+      if (own) await enroll(own, url, legit);
+    } else {
+      for (const c of captures) {
+        const match = bestVisualMatch(c.print, services, settings.visualThreshold);
+        if (match && match.similarity > (visual?.similarity ?? 0)) visual = match;
+      }
+    }
   }
 
+  const listed = await Promise.all([
+    isInPhishingFeed(url, inAllowlist),
+    ...frames.map(async (f) => isInPhishingFeed(f.signals.url, await isAllowlisted((await suffixInfo(f.host)).registrableDomain))),
+  ]);
   return {
     url,
     hostname,
     registrableDomain: suffix.privateSuffix ? hostname : suffix.registrableDomain,
-    page: signals,
+    page,
+    frame,
+    officialFrame: legit.length ? null : (officialFrames.flatMap((f) => legitServicesFor(f.host, services))[0]?.name ?? null),
     scripts: [
-      ...signals.inlineScripts.map((code, i) => analyzeScript(code, `inline #${i + 1}`)),
-      ...signals.cachedScripts.map((s) => analyzeScript(s.code, s.url)),
+      ...page.inlineScripts.map((code, i) => analyzeScript(code, `inline #${i + 1}`)),
+      ...page.cachedScripts.map((s) => analyzeScript(s.code, s.url)),
     ],
     domain: await domainInfo(hostname, settings, false),
     navigation,
     inAllowlist,
-    inPhishingFeed: await isInPhishingFeed(url, inAllowlist),
+    inPhishingFeed: listed.includes(true),
     visual,
     services,
     settings,
-    falsePositive: falsePositives.includes(hostname),
+    falsePositive: falsePositives.includes(trustKey(hostname, frame?.host ?? null)),
     now: Date.now(),
   };
 }
 
+async function describeFrame(host: string, settings: Settings): Promise<FrameInfo> {
+  const suffix = await suffixInfo(host);
+  return {
+    host,
+    registrableDomain: suffix.privateSuffix ? host : suffix.registrableDomain,
+    inAllowlist: await isAllowlisted(suffix.registrableDomain),
+    domain: await domainInfo(host, settings, false),
+  };
+}
+
 /** The lookups that could add something to a local analysis, or null if there are none. */
-function pendingLookups(input: AnalysisInput): (() => Promise<Pick<AnalysisInput, 'domain' | 'scripts' | 'now'>>) | null {
-  const { hostname, settings, page, services, inAllowlist } = input;
+function pendingLookups(input: AnalysisInput): (() => Promise<Pick<AnalysisInput, 'domain' | 'frame' | 'scripts' | 'now'>>) | null {
+  const { hostname, settings, page, frame, services, inAllowlist } = input;
   if (settings.localOnly || !page || !isLoginLike(page) || legitServicesFor(hostname, services).length) return null;
 
   // RDAP and Certificate Transparency only for sites that are not popular.
-  const domain = !inAllowlist && input.domain?.rdapStatus === 'skipped' && !input.domain.sharedPlatform;
+  const unknown = (popular: boolean, d: DomainInfo | null) => !popular && d?.rdapStatus === 'skipped' && !d.sharedPlatform;
+  const domain = unknown(inAllowlist, input.domain) || (!!frame && unknown(frame.inAllowlist, frame.domain));
   const cached = new Set(page.cachedScripts.map((s) => s.url));
   const urls = settings.fetchExternalScripts ? page.externalScriptUrls.filter((u) => !cached.has(u)) : [];
   if (!domain && !urls.length) return null;
 
   return async () => {
-    const [info, scripts] = await Promise.all([domainInfo(hostname, settings, !inAllowlist), analyzeExternalScripts(urls)]);
-    return { domain: info, scripts: [...input.scripts, ...scripts], now: Date.now() };
+    const [info, frameInfo, scripts] = await Promise.all([
+      domainInfo(hostname, settings, !inAllowlist),
+      frame && domainInfo(frame.host, settings, !frame.inAllowlist),
+      analyzeExternalScripts(urls),
+    ]);
+    return { domain: info, frame: frame && { ...frame, domain: frameInfo }, scripts: [...input.scripts, ...scripts], now: Date.now() };
   };
 }
 

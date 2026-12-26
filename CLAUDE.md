@@ -30,8 +30,8 @@ content script ──page-signals──▶ background ──▶ evaluate() ─�
  collect.ts                       analysis.ts    scoring.ts                 banner.ts
 ```
 
-- `src/content/`: reads the DOM (`collect.ts`) and shows the banner (`banner.ts`). Top frame only.
-- `src/background/`: `analysis.ts` orchestrates, publishing a local verdict first (`pending: true`) and a second one after the lookups; `navigation.ts` records redirects and headers; `domain.ts` combines `rdap.ts` and `ct.ts`; `lists.ts` manages the downloaded lists; `screenshot.ts` captures and compares; `learn.ts` saves how real logins look (on request, in windows of two sizes, or by itself when the user signs in).
+- `src/content/`: reads the DOM (`collect.ts`) and shows the banner (`banner.ts`). It runs in every frame: the page sends the signals and shows the banner, a frame only reports that it has a login and answers questions.
+- `src/background/`: `analysis.ts` orchestrates, publishing a local verdict first (`pending: true`) and a second one after the lookups; `navigation.ts` records redirects and headers; `domain.ts` combines `rdap.ts` and `ct.ts`; `lists.ts` manages the downloaded lists; `screenshot.ts` captures and compares; `frames.ts` collects the logins inside iframes; `learn.ts` saves how real logins look (on request, in windows of two sizes, or by itself when the user signs in).
 - `src/shared/`: pure logic and types. `scoring.ts` turns signals into findings with a weight, and their sum into a level.
 - `src/ui/` + `static/ui/`: popup, settings, onboarding, false-positive confirmation. `mode.ts` is the mode choice shared by welcome page, popup and settings; `view.ts` switches between the simple and the advanced view (classes `simple-only` and `advanced-only`); `calibrate.ts` measures genuine logins.
 - `scripts/build.mjs`: generates **both manifests**; there is no `manifest.json` in the source.
@@ -50,7 +50,9 @@ Security (every page is hostile)
 - Put page data in the UI with `textContent`, never `innerHTML`.
 - The banner stays in a closed shadow root, ignores untrusted events and re-attaches itself when removed.
 - Only extension pages can change state: privileged messages check `fromExtensionPage(sender)` in `background/index.ts`. A click on the banner may open the confirmation page but must never mark a false positive by itself.
-- False positives are stored per full hostname. Trusting `foo.pages.dev` must not trust `pages.dev`.
+- False positives are stored per full hostname. Trusting `foo.pages.dev` must not trust `pages.dev`. With a login in a frame of another site only the pair is trusted (`trustKey()`).
+- `chrome.tabs.sendMessage()` always needs `{ frameId }`: without it, a frame could answer in place of the page.
+- When a login comes from a frame of another site, the allowlist must cover both hosts to lower the score. Learning a page never adds a frame of another site to the login hosts.
 - `learn.ts` must keep refusing pages with a suspicious verdict, and the extension never types credentials to reach the password step.
 - Never add the current site to the login hosts of an existing service by default: the user has to type it.
 - `legitDomains` contains only hosts where credentials are really typed. Never add a domain where users can publish content (`office.com`, `sharepoint.com`, `live.com`).
@@ -88,6 +90,5 @@ GitHub Actions
 - Never run against the live RDAP, crt.sh and Cert Spotter servers, in a real Firefox, or on Android. Only their parsers, the linter and Chromium have been exercised.
 - `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. `visualThreshold` was chosen on screenshots of the real Microsoft logins (0.89 or more between layouts and languages) against GitHub, GitLab, Google and synthetic logins (0.77 at most).
 - `cloudflareChallenge` is recorded in `navigation.ts` but not used in the score yet.
-- Login forms inside an iframe are not seen: the content script runs in the top frame only.
 - To do: translations (`_locales`), built-in references for the Microsoft password step and dark theme, signed list manifest.
 - To decide before publishing: final name, Firefox add-on ID (`GECKO_ID` in `scripts/build.mjs`), OpenPhish terms of use, Firefox `data_collection_permissions`.

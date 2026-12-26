@@ -40,7 +40,9 @@ function manifest(browser) {
         matches: ['http://*/*', 'https://*/*'],
         js: ['content.js'],
         run_at: 'document_idle',
-        all_frames: false,
+        // Logins are often in an iframe, also one without an address (srcdoc, blob).
+        all_frames: true,
+        match_origin_as_fallback: true,
       },
     ],
     content_security_policy: {

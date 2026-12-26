@@ -31,6 +31,8 @@ function input(over: Partial<AnalysisInput> = {}): AnalysisInput {
     hostname: 'example.com',
     registrableDomain: 'example.com',
     page: signals(),
+    frame: null,
+    officialFrame: null,
     scripts: [],
     domain: null,
     navigation: null,
@@ -204,4 +206,32 @@ test('plain explanations contain no technical details', () => {
   );
   assert.ok(v.findings.length >= 8);
   for (const f of v.findings) assert.doesNotMatch(f.plain, /aadcdn|webdriver|javascript|captcha|\bbot\b|%/i, f.id);
+});
+
+test('the fame of a site does not cover a login that another site shows on it', () => {
+  const page = signals({ hasPasswordField: true, text: 'microsoft' });
+  const run = (over: Partial<AnalysisInput>) => evaluate(input({ hostname: 'sites.popular.invalid', registrableDomain: 'popular.invalid', inAllowlist: true, page, ...over }));
+  const frame = (host: string, inAllowlist = false) => ({ host, registrableDomain: host, inAllowlist, domain: null });
+  const ids = (v: ReturnType<typeof evaluate>) => v.findings.map((f) => f.id);
+
+  assert.ok(ids(run({})).includes('domain.popular'));
+  const v = run({ frame: frame('rnicrosoft.invalid') });
+  assert.equal(v.frameHost, 'rnicrosoft.invalid');
+  assert.ok(!ids(v).includes('domain.popular'));
+  assert.ok(ids(v).includes('page.login-frame') && ids(v).includes('domain.lookalike.microsoft'));
+  assert.equal(v.level, 'suspicious');
+  // Two popular sites, such as a shop with the login of its provider, are fine.
+  assert.notEqual(run({ frame: frame('provider.invalid', true) }).level, 'suspicious');
+});
+
+test('the younger of page and frame counts', () => {
+  const info = (domain: string, days: number) => ({ registrableDomain: domain, sharedPlatform: null, createdAt: NOW - days * DAY, createdAtSource: 'rdap' as const, registrar: null, rdapStatus: 'ok' as const, fetchedAt: NOW });
+  const v = evaluate(
+    input({
+      page: signals({ hasPasswordField: true }),
+      domain: info('example.com', 3000),
+      frame: { host: 'new.invalid', registrableDomain: 'new.invalid', inAllowlist: false, domain: info('new.invalid', 2) },
+    }),
+  );
+  assert.match(v.findings.find((f) => f.id === 'domain.very-young')!.message, /new\.invalid/);
 });

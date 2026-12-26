@@ -32,6 +32,16 @@ On those pages the first verdict uses only what is already in the browser, so th
 
 Each finding adds (or removes) points; the totals for "suspicious" and "probably phishing" are configurable. The scoring is a pure function in `src/shared/scoring.ts` and is covered by tests.
 
+### Logins inside a frame
+
+Many logins are in an iframe. The address bar shows the page, but the password goes to the frame, so the verdict considers both (`src/shared/frames.ts`, `src/background/frames.ts`):
+
+- text, scripts and form of the frame count as part of the page, and the visual match looks at the frame too;
+- a frame of the **same site** (as Apple does) is simply part of the page;
+- a frame of **another site** is reported, its domain is checked like that of the page, and the popularity of the page does not cover it: a fake login embedded in a well-known website builder is still a fake login;
+- the **official login** of a protected service inside another page is fine, because the page cannot read what is typed there;
+- hidden frames are ignored. A frame without an address of its own (`srcdoc`, sandboxed) belongs to the page.
+
 ### Visual references
 
 The extension takes a screenshot, finds the login field and looks at an area of 360x420 CSS pixels around it: logo, title, field, links, button. It does not compare whole windows, because a login card looks the same around its field on a large monitor and on a phone, while everything else changes. The area becomes a coarse 36x42 grid of colour differences from the background (`src/shared/fingerprint.ts`), and the image is discarded. If the grid is close enough to a reference and the site is not one of the service's own hosts, the page is flagged.
@@ -55,7 +65,7 @@ The popup and the settings have two views, chosen with **Advanced view**. The si
 
 When a page is suspicious, a large banner appears at the top of the page. It lives in a closed shadow root and is re-attached if the page removes it; the toolbar badge (`!` or `?`) is a second signal that the page cannot touch.
 
-**Not phishing** opens a confirmation page of the extension: the website cannot click it for you (clickjacking, synthetic events). False positives are stored per full hostname, so trusting `foo.pages.dev` does not trust every site on `pages.dev`.
+**Not phishing** opens a confirmation page of the extension: the website cannot click it for you (clickjacking, synthetic events). False positives are stored per full hostname, so trusting `foo.pages.dev` does not trust every site on `pages.dev`. If the login comes from another site, only that pair of page and frame is trusted.
 
 ## Privacy: two modes
 
@@ -71,7 +81,7 @@ The user chooses the mode on the welcome page and can change it at any time from
 
 Requests in enhanced mode:
 
-- For unknown login pages only, the registrable domain is sent to the RDAP server of its TLD and, if needed, to crt.sh or Cert Spotter. Results are cached for 7 days.
+- For unknown login pages only, the registrable domain (and that of the frame with the login, if it is another site) is sent to the RDAP server of its TLD and, if needed, to crt.sh or Cert Spotter. Results are cached for 7 days.
 - The external scripts of login pages are downloaded again from their own hosts, without cookies or referrer.
 - Once a day, static lists are downloaded from this repository (`lists` branch, see below). This reveals nothing about the sites you visit.
 
@@ -135,7 +145,7 @@ Notes:
 ## Known limitations and ideas
 
 - The visual check needs the login field on screen and a layout similar to the original. A clone with a different design is not recognised, and plain logins with the same button colour in the same place can look alike. An embedding model (e.g. MobileNet via ONNX Runtime Web, which runs in WASM) would be more robust, at the cost of a few MB.
-- Only the page itself is analysed, not the frames inside it: a login form in an iframe from another host is not seen.
+- A login in a frame inside a frame of a third site is analysed, but not compared visually: the browser does not reveal its position.
 - Text rendered as images is not read (would need OCR).
 - AiTM reverse proxies serve the real Microsoft page: the visual match and the brand-assets check catch them, the content heuristics alone do not.
 - No WHOIS fallback for TLDs without RDAP (port 43 is not reachable from an extension).

@@ -52,6 +52,7 @@ export function renderAdvice(container: HTMLElement, verdict: Verdict | null | u
     el('div', { className: `advice ${verdict.level}` }, el('strong', { textContent: title }), el('span', { textContent: text })),
     el('p', {}, 'Address: ', el('strong', { className: 'host', textContent: verdict.hostname })),
   );
+  if (verdict.frameHost) container.append(el('p', {}, 'The login form comes from: ', el('strong', { className: 'host', textContent: verdict.frameHost })));
   const reasons = verdict.findings.filter((f) => f.weight >= 5).slice(0, 4);
   if (!verdict.falsePositive && (verdict.level === 'dangerous' || verdict.level === 'suspicious')) {
     container.append(el('ul', { className: 'findings' }, ...reasons.map((f) => el('li', { textContent: f.plain }))));
@@ -68,7 +69,7 @@ export function renderVerdict(container: HTMLElement, verdict: Verdict | null | 
   }
   container.append(
     el('div', {}, el('span', { className: `level ${verdict.level}`, textContent: LABELS[verdict.level] }), ` score ${verdict.score}`),
-    el('div', { className: 'muted', textContent: verdict.hostname }),
+    el('div', { className: 'muted', textContent: verdict.hostname + (verdict.frameHost ? ` (login frame: ${verdict.frameHost})` : '') }),
   );
   if (verdict.pending) {
     container.append(el('p', { className: 'muted', textContent: 'Still checking the age of the domain and the scripts…' }));

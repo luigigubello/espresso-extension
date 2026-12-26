@@ -5,8 +5,10 @@ export type Request =
   | { type: 'page-signals'; signals: PageSignals }
   | { type: 'get-verdict'; tabId: number }
   | { type: 'reanalyze'; tabId: number }
+  /** Sent by a frame that shows a login, or no longer does. */
+  | { type: 'frame-login' }
   | { type: 'open-false-positive'; hostname: string; trusted: boolean }
-  | { type: 'confirm-false-positive'; hostname: string }
+  | { type: 'confirm-false-positive'; hostname: string; frameHost: string | null }
   | {
       type: 'save-reference';
       tabId: number;
@@ -25,9 +27,38 @@ export type Response =
   | { ok: false; error: string };
 
 /** Messages sent from the background worker to a content script. */
-export type TabMessage = { type: 'verdict'; verdict: Verdict } | { type: 'collect' } | { type: 'locate' } | { type: 'located' };
+export type TabMessage =
+  // To the page.
+  | { type: 'verdict'; verdict: Verdict }
+  | { type: 'collect' }
+  | { type: 'visible-frames'; frames: Array<FrameField | null> }
+  | { type: 'locate'; frames: FrameField[] }
+  | { type: 'located' }
+  // To a frame.
+  | { type: 'frame-signals' }
+  | { type: 'locate-in-frame' };
 
-/** Answer to 'locate': the login field, relative to the visible area, in CSS pixels. */
+/** Answer to 'frame-signals'. */
+export interface FrameReport {
+  signals: PageSignals;
+  /** "null" for sandboxed frames. */
+  origin: string;
+  field: FrameField | null;
+}
+
+/** Answer to 'locate-in-frame': the login field of a frame, in CSS pixels. */
+export interface FrameField {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  passwordStep: boolean;
+  covered: boolean;
+  /** The frame that the position refers to, or null if it already refers to the page. */
+  frame: { width: number; height: number; url: string } | null;
+}
+
+/** Answer to 'locate', one for each login field on screen: position relative to the visible area, in CSS pixels. */
 export interface FieldLocation {
   x: number;
   y: number;
@@ -38,6 +69,8 @@ export interface FieldLocation {
   passwordStep: boolean;
   /** Something else is in front of the field, e.g. a cookie notice. */
   covered: boolean;
+  /** Index in the frames of the request, or null for a field of the page itself. */
+  frame: number | null;
 }
 
 export function send(req: Request): Promise<Response> {
