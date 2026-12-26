@@ -43,6 +43,14 @@ The extension takes a screenshot, finds the login field and looks at an area of 
 - A page that looks suspicious is not learned from a pasted address, because the address may come from a phishing message.
 - When you visit a real login page that looks different from the saved ones (a new design, another language, the password step), a reference is added automatically.
 
+### Simple and advanced view
+
+The popup and the settings have two views, chosen with **Advanced view**. The simple one, the default, says what to do and why in plain words. The advanced one shows the score, every finding with its weight, the thresholds, the saved references and the calibration.
+
+### Calibration
+
+*Settings, Advanced view, Calibration* opens a list of genuine login pages in both layouts and measures them as if the extension had never seen them, even the protected ones. Whatever reaches the "suspicious" score would be a false alarm. The report (`espresso-calibration.json`) has score, findings and visual fingerprint of each page, without the parameters of the address, and stays on your computer. It says nothing about missed phishing: that needs samples.
+
 ### Warning banner and false positives
 
 When a page is suspicious, a large banner appears at the top of the page. It lives in a closed shadow root and is re-attached if the page removes it; the toolbar badge (`!` or `?`) is a second signal that the page cannot touch.
@@ -51,7 +59,7 @@ When a page is suspicious, a large banner appears at the top of the page. It liv
 
 ## Privacy: two modes
 
-The user chooses the mode on the welcome page and can change it at any time from the popup or the settings. In both, page content and screenshots are analysed locally and never leave the browser.
+The user chooses the mode on the welcome page and can change it at any time from the settings (or the popup, in the advanced view). In both, page content and screenshots are analysed locally and never leave the browser.
 
 | | Enhanced (default) | Local only |
 | --- | --- | --- |
@@ -67,7 +75,7 @@ Requests in enhanced mode:
 - The external scripts of login pages are downloaded again from their own hosts, without cookies or referrer.
 - Once a day, static lists are downloaded from this repository (`lists` branch, see below). This reveals nothing about the sites you visit.
 
-In both modes, **Open and learn** opens the addresses you pasted as ordinary pages, like typing them in the address bar.
+In both modes, **Open and learn** and **Open and measure** open the addresses you pasted as ordinary pages, like typing them in the address bar.
 
 Local only mode is enforced in one place, `src/background/net.ts`, and an end-to-end test checks that no request is attempted. It is weaker against new sites that do not imitate a saved login, and may warn a little more often on legitimate sites, because it knows fewer popular domains.
 
@@ -122,11 +130,12 @@ Notes:
 
 - `scripts/build.mjs`: set the Firefox add-on ID (`GECKO_ID`).
 - Firefox requires `data_collection_permissions` in the manifest. It is set to `none`; check whether sending domains to RDAP/CT services counts as data transmission under Mozilla's current policy.
-- Calibrate the thresholds (`visualThreshold`, `suspiciousScore`, `dangerousScore`) on real samples: the defaults are a starting point.
+- Calibrate the thresholds (`visualThreshold`, `suspiciousScore`, `dangerousScore`) on real samples, starting from a calibration report: the defaults are a starting point.
 
 ## Known limitations and ideas
 
 - The visual check needs the login field on screen and a layout similar to the original. A clone with a different design is not recognised, and plain logins with the same button colour in the same place can look alike. An embedding model (e.g. MobileNet via ONNX Runtime Web, which runs in WASM) would be more robust, at the cost of a few MB.
+- Only the page itself is analysed, not the frames inside it: a login form in an iframe from another host is not seen.
 - Text rendered as images is not read (would need OCR).
 - AiTM reverse proxies serve the real Microsoft page: the visual match and the brand-assets check catch them, the content heuristics alone do not.
 - No WHOIS fallback for TLDs without RDAP (port 43 is not reachable from an extension).

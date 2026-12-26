@@ -8,7 +8,9 @@ export interface Finding {
   severity: Severity;
   /** Points added to the risk score. Negative values lower the score. */
   weight: number;
-  /** Short human readable explanation. */
+  /** Explanation for everybody: no jargon. */
+  plain: string;
+  /** The same with the technical details, for the advanced view. */
   message: string;
 }
 
@@ -89,6 +91,8 @@ export interface ProtectedService {
 }
 
 export interface Settings {
+  /** Show scores, thresholds and calibration in the popup and in the settings. */
+  advancedView: boolean;
   /** "Local only" mode: the extension makes no network request. Enforced in background/net.ts. */
   localOnly: boolean;
   /** In enhanced mode, skip the daily list download. */
@@ -105,6 +109,21 @@ export interface Settings {
   suspiciousScore: number;
   dangerousScore: number;
   listsBaseUrl: string;
+}
+
+/** A genuine login page measured as if it were unknown (calibration). */
+export interface Sample {
+  /** Without parameters, which may identify the user. */
+  page: string;
+  host: string;
+  viewport: { width: number; height: number };
+  score: number;
+  level: VerdictLevel;
+  findings: Array<{ id: string; weight: number }>;
+  /** The most similar login of another service. */
+  closest: { service: string; similarity: number } | null;
+  /** Visual fingerprint, base64. */
+  print: string;
 }
 
 export interface DomainInfo {

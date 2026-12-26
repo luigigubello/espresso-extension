@@ -11,12 +11,12 @@
   <h1>Espresso</h1>
   <section id="verdict" class="card"><span class="muted">Loading…</span></section>
 
-  <section class="card">
+  <section class="card advanced-only">
     <strong>Protection mode</strong>
     <div id="mode"></div>
   </section>
 
-  <details class="card" id="save-ref">
+  <details class="card advanced-only" id="save-ref">
     <summary><strong>Protect this login</strong></summary>
     <p class="muted">Use it on the real login page of a service. Lookalike pages on other domains will then be flagged.</p>
     <div class="row"><button id="learn">Learn computer and phone layout</button></div>
@@ -34,10 +34,15 @@
     <div id="save-status" class="status"></div>
   </details>
 
+  <div class="simple-only">
+    <button id="protect" hidden>Protect this login from copies</button>
+  </div>
+
   <div class="row">
     <button id="reanalyze" class="secondary">Analyze again</button>
     <button id="options" class="secondary">Settings</button>
   </div>
+  <div id="view"></div>
 </main>
 <script src="popup.js"></script>
 </body>

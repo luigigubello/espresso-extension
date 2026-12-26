@@ -1,4 +1,4 @@
-import type { PageSignals, Verdict } from './types.ts';
+import type { PageSignals, Sample, Verdict } from './types.ts';
 
 /** Messages sent to the background worker. */
 export type Request =
@@ -16,10 +16,12 @@ export type Request =
     }
   /** Opens the page, as wide as a phone or a computer, and saves how its login looks. */
   | { type: 'learn-login'; url: string; phone: boolean }
+  /** Opens the page and measures it, without saving anything. */
+  | { type: 'measure-login'; url: string; phone: boolean }
   | { type: 'update-lists' };
 
 export type Response =
-  | { ok: true; verdict?: Verdict | null; message?: string }
+  | { ok: true; verdict?: Verdict | null; message?: string; sample?: Sample }
   | { ok: false; error: string };
 
 /** Messages sent from the background worker to a content script. */

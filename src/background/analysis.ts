@@ -11,7 +11,7 @@ import {
 } from '../shared/storage.ts';
 import type { PageSignals, ScriptReport, Verdict } from '../shared/types.ts';
 import { domainInfo } from './domain.ts';
-import { enroll } from './learn.ts';
+import { asUnknown, enroll } from './learn.ts';
 import { isAllowlisted, isInPhishingFeed, suffixInfo } from './lists.ts';
 import { fetchText } from './net.ts';
 import { bestVisualMatch, captureLogin } from './screenshot.ts';
@@ -70,14 +70,17 @@ async function analyzeLocally(tabId: number, signals: PageSignals): Promise<Anal
   const url = tab.url ?? signals.url;
   const hostname = hostnameOf(url) ?? '';
   if (hostname !== hostnameOf(signals.url)) return null; // the tab is already on another site
-  const [settings, services, falsePositives, suffix, navigation] = await Promise.all([
+  const [settings, allServices, falsePositives, suffix, navigation] = await Promise.all([
     getSettings(),
     getServices(),
     getFalsePositives(),
     suffixInfo(hostname),
     getNavigation(tabId),
   ]);
-  const legit = legitServicesFor(hostname, services);
+  const official = legitServicesFor(hostname, allServices);
+  const measuring = asUnknown.has(tabId);
+  const services = measuring ? allServices.filter((s) => !official.includes(s)) : allServices;
+  const legit = measuring ? [] : official;
   const inAllowlist = await isAllowlisted(suffix.registrableDomain);
 
   let visual: VisualMatch | null = null;

@@ -41,7 +41,7 @@ export interface BannerActions {
 export function showBanner(verdict: Verdict, actions: BannerActions): void {
   // Whoever dismissed "suspicious" must still see "probably phishing".
   if (dismissed === verdict.level || dismissed === 'dangerous') return;
-  const reasons = verdict.findings.filter((x) => x.weight > 0).slice(0, 3).map((x) => x.message);
+  const reasons = verdict.findings.filter((x) => x.weight >= 5).slice(0, 3).map((x) => x.plain);
   const content = JSON.stringify([verdict.level, reasons]);
   if (host && shown === content) return; // do not move buttons under the pointer
   hideBanner();

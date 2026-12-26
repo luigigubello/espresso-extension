@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium, type BrowserContext, type Page, type Worker } from 'playwright-core';
-import type { Verdict } from '../src/shared/types.ts';
+import type { Sample, Verdict } from '../src/shared/types.ts';
 
 const EXTENSION = fileURLToPath(new URL('../dist/chrome', import.meta.url));
 const FIXTURES = new URL('./fixtures/', import.meta.url);
@@ -191,6 +191,7 @@ test('local only mode makes no requests, enhanced mode does', async () => {
 
   const popup = await context.newPage();
   await popup.goto(new URL('/ui/popup.html', worker.url()).href);
+  await popup.check('#advanced-view');
   const choose = async (mode: 'local' | 'enhanced') => {
     await popup.check(`input[value="${mode}"]`);
     await until('mode to be saved', () =>
@@ -432,7 +433,9 @@ test('login pages added from the settings are learned for computer and phone, th
   assert.match(save.error, /teabank-copy\.test/);
   assert.deepEqual((await services())[1]!.legitDomains, ['login.teabank.test']);
 
-  // The settings can still edit it.
+  // The simple view says what is known, the advanced one can edit it.
+  assert.deepEqual(await options.locator('#services .card').nth(1).locator('.chip').allInnerTexts(), ['✓ computer', '✓ phone', '✓ password page']);
+  await options.check('#advanced-view');
   const card = options.locator('#services .card').nth(1);
   await card.locator('input[type="text"]').first().fill('Tea Bank');
   await card.getByRole('button', { name: 'Save', exact: true }).click();
@@ -440,6 +443,59 @@ test('login pages added from the settings are learned for computer and phone, th
   assert.ok((await services())[1]!.references.length >= 3);
   await page.close();
   await options.close();
+});
+
+test('the calibration measures a protected login as if it were unknown, and saves nothing', async () => {
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true, advancedView: true } }));
+  const port = new URL(base).port;
+  const services = () => worker.evaluate(async () => JSON.stringify((await chrome.storage.local.get('services')).services));
+  const before = await services();
+  assert.match(before, /login\.teabank\.test/);
+
+  const options = await context.newPage();
+  await options.goto(new URL('/ui/options.html', worker.url()).href);
+  await options.fill('#calibrate-urls', [`http://login.teabank.test:${port}/login.html?user=me`, `http://login.library.test:${port}/other.html`].join('\n'));
+  await options.click('#calibrate');
+  await until('report', () => options.isEnabled('#calibrate-export'));
+  const [download] = await Promise.all([options.waitForEvent('download'), options.click('#calibrate-export')]);
+  const report = JSON.parse(readFileSync(await download.path(), 'utf8'));
+  const samples = report.samples as Sample[];
+  assert.equal(samples.length, 4);
+  // On a protected host the same page is "official": here it must not be.
+  assert.ok(samples[0]!.score >= 65 && !samples[0]!.findings.some((f) => f.id === 'service.legit'), JSON.stringify(samples[0]!.findings));
+  assert.notEqual(samples[0]!.closest?.service, 'Tea Bank');
+  assert.equal(samples[0]!.page, `http://login.teabank.test:${port}/login.html`, 'no parameters in the report');
+  assert.ok(samples[2]!.score < 35);
+  assert.ok(samples[2]!.viewport.width > samples[3]!.viewport.width);
+  assert.match(await options.innerText('#calibrate-summary'), /4 pages measured, 2 would raise a false alarm/);
+  assert.equal(await services(), before);
+  await options.close();
+});
+
+test('the simple popup gives advice, the advanced one the score', async () => {
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));
+  const url = `http://advice.test:${new URL(base).port}/login.html`;
+  const page = await context.newPage();
+  await page.goto(url);
+  const verdict = await verdictFor(url);
+  await page.close();
+
+  const popup = await context.newPage();
+  await popup.goto(new URL('/ui/popup.html', worker.url()).href);
+  // In a tab the popup looks at itself, so give this tab the verdict of the other page.
+  await popup.evaluate(async (v) => {
+    const tab = await chrome.tabs.getCurrent();
+    await chrome.storage.session.set({ [`verdict:${tab!.id}`]: v });
+  }, verdict);
+  await until('advice', async () => (await popup.innerText('#verdict')).includes('Do not type your password'));
+  const simple = await popup.innerText('main');
+  assert.doesNotMatch(simple, /score|\(\+\d+\)|aadcdn/i);
+  assert.equal(await popup.isVisible('#protect'), false, 'a bad page must not be offered for protection');
+
+  await popup.check('#advanced-view');
+  await until('score', async () => (await popup.innerText('#verdict')).includes(`score ${verdict.score}`));
+  assert.match(await popup.innerText('#verdict'), /aadcdn/);
+  await popup.close();
 });
 
 // Last: it leaves 127.0.0.1 in the false positive list.

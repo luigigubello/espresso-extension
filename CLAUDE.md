@@ -33,7 +33,7 @@ content script ──page-signals──▶ background ──▶ evaluate() ─�
 - `src/content/`: reads the DOM (`collect.ts`) and shows the banner (`banner.ts`). Top frame only.
 - `src/background/`: `analysis.ts` orchestrates, publishing a local verdict first (`pending: true`) and a second one after the lookups; `navigation.ts` records redirects and headers; `domain.ts` combines `rdap.ts` and `ct.ts`; `lists.ts` manages the downloaded lists; `screenshot.ts` captures and compares; `learn.ts` saves how real logins look (on request, in windows of two sizes, or by itself when the user signs in).
 - `src/shared/`: pure logic and types. `scoring.ts` turns signals into findings with a weight, and their sum into a level.
-- `src/ui/` + `static/ui/`: popup, settings, onboarding, false-positive confirmation. `mode.ts` is the mode choice shared by welcome page, popup and settings.
+- `src/ui/` + `static/ui/`: popup, settings, onboarding, false-positive confirmation. `mode.ts` is the mode choice shared by welcome page, popup and settings; `view.ts` switches between the simple and the advanced view (classes `simple-only` and `advanced-only`); `calibrate.ts` measures genuine logins.
 - `scripts/build.mjs`: generates **both manifests**; there is no `manifest.json` in the source.
 - `.github/workflows/lists.yml`: publishes the lists daily to the `lists` branch, from which the extension downloads them.
 
@@ -63,7 +63,7 @@ Detection
 - Every built-in service needs references for both the desktop and the phone layout in `data/builtin-references.json`. To create them, use **Open and learn** in the settings and copy `print` from the exported backup.
 - Missing data is not suspicious. A TLD without RDAP or a lookup that fails adds no points.
 - The age of a domain under a shared platform (private section of the Public Suffix List) means nothing: do not look it up.
-- Every new signal needs a finding with a stable `id`, a message a non-technical user understands, and tests for both a page that triggers it and one that does not.
+- Every new signal needs a finding with a stable `id`, a `plain` text for the banner and the simple view that a non-technical user understands, a `message` with the details, and tests for both a page that triggers it and one that does not.
 
 GitHub Actions
 - Actions are pinned to a commit SHA with the version in a comment.
@@ -88,5 +88,6 @@ GitHub Actions
 - Never run against the live RDAP, crt.sh and Cert Spotter servers, in a real Firefox, or on Android. Only their parsers, the linter and Chromium have been exercised.
 - `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. `visualThreshold` was chosen on screenshots of the real Microsoft logins (0.89 or more between layouts and languages) against GitHub, GitLab, Google and synthetic logins (0.77 at most).
 - `cloudflareChallenge` is recorded in `navigation.ts` but not used in the score yet.
+- Login forms inside an iframe are not seen: the content script runs in the top frame only.
 - To do: translations (`_locales`), built-in references for the Microsoft password step and dark theme, signed list manifest.
 - To decide before publishing: final name, Firefox add-on ID (`GECKO_ID` in `scripts/build.mjs`), OpenPhish terms of use, Firefox `data_collection_permissions`.

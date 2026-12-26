@@ -4,10 +4,11 @@
 import { hostnameOf, matchesAny } from '../shared/hostname.ts';
 import { legitServicesFor } from '../shared/scoring.ts';
 import { addHosts, addService, serviceNameFor } from '../shared/services.ts';
-import { editServices, getVerdict } from '../shared/storage.ts';
-import type { ProtectedService } from '../shared/types.ts';
+import { editServices, getServices, getVerdict } from '../shared/storage.ts';
+import { encode } from '../shared/fingerprint.ts';
+import type { ProtectedService, Sample, Verdict } from '../shared/types.ts';
 import { suffixInfo } from './lists.ts';
-import { captureLogin, locateLogin, newReference, serviceSimilarity, type CaptureResult } from './screenshot.ts';
+import { bestVisualMatch, captureLogin, locateLogin, newReference, serviceSimilarity, type CaptureResult } from './screenshot.ts';
 
 /** Room for both layouts of both steps, in a few versions (language, theme). */
 const MAX_REFERENCES_PER_SERVICE = 12;
@@ -18,6 +19,11 @@ const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const FORM_TIMEOUT = 25_000;
 const VERDICT_TIMEOUT = 8000;
+/** Longer: a measure is only useful with the slow lookups included. */
+const MEASURE_TIMEOUT = 45_000;
+
+/** Tabs opened by the calibration, where even official logins are analysed as unknown. */
+export const asUnknown = new Set<number>();
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -95,15 +101,48 @@ async function waitForLogin(tabId: number): Promise<CaptureResult> {
   );
 }
 
-/** The address may come from a phishing message: what looks bad must not become official in one click. */
-async function refuseSuspicious(tabId: number, host: string): Promise<void> {
-  const deadline = Date.now() + VERDICT_TIMEOUT;
+/** The final verdict, or the early one if the lookups take longer than `timeout`. */
+async function waitForVerdict(tabId: number, timeout: number): Promise<Verdict> {
+  const deadline = Date.now() + timeout;
   let verdict = await getVerdict(tabId);
   while ((!verdict || verdict.pending) && Date.now() < deadline) {
     await sleep(300);
     verdict = await getVerdict(tabId);
   }
   if (!verdict) throw new Error('The page could not be checked.');
+  return verdict;
+}
+
+/** Opens a genuine login page and measures it as if it were unknown. Saves nothing. */
+export async function measureLogin(address: string, phone: boolean): Promise<Sample> {
+  const { tabId, close } = await openPage(address, phone ? PHONE : DESKTOP);
+  asUnknown.add(tabId); // the analysis starts later, when the page has loaded
+  try {
+    const capture = await waitForLogin(tabId);
+    const verdict = await waitForVerdict(tabId, MEASURE_TIMEOUT);
+    if (verdict.pending) throw new Error('The lookups took too long.');
+    const others = (await getServices()).filter((s) => !matchesAny(verdict.hostname, s.legitDomains));
+    const closest = bestVisualMatch(capture.print, others, 0);
+    const { origin, pathname } = new URL(verdict.url);
+    return {
+      page: origin + pathname,
+      host: verdict.hostname,
+      viewport: capture.viewport,
+      score: verdict.score,
+      level: verdict.level,
+      findings: verdict.findings.map(({ id, weight }) => ({ id, weight })),
+      closest: closest && { service: closest.serviceName, similarity: closest.similarity },
+      print: encode(capture.print),
+    };
+  } finally {
+    asUnknown.delete(tabId);
+    await close();
+  }
+}
+
+/** The address may come from a phishing message: what looks bad must not become official in one click. */
+async function refuseSuspicious(tabId: number, host: string): Promise<void> {
+  const verdict = await waitForVerdict(tabId, VERDICT_TIMEOUT);
   if (verdict.level === 'suspicious' || verdict.level === 'dangerous') {
     throw new Error(`${host} looks suspicious, so it was not saved. If you are sure that it is genuine, open it and save it from the toolbar popup.`);
   }

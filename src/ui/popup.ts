@@ -1,13 +1,15 @@
 import { hostnameOf, matchesAny } from '../shared/hostname.ts';
 import { send } from '../shared/messages.ts';
 import { getServices } from '../shared/storage.ts';
-import { $, el, renderVerdict } from './common.ts';
+import { $, el, renderAdvice, renderVerdict } from './common.ts';
 import { renderModeChoice } from './mode.ts';
+import { initView } from './view.ts';
 
 async function main(): Promise<void> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const tabId = tab?.id;
   const verdictBox = $('verdict');
+  let advanced = false;
   if (tabId === undefined) {
     verdictBox.textContent = 'No active tab.';
     return;
@@ -16,10 +18,16 @@ async function main(): Promise<void> {
   const refresh = async () => {
     const res = await send({ type: 'get-verdict', tabId });
     const verdict = res.ok ? res.verdict : null;
-    renderVerdict(verdictBox, verdict);
-    $('save-warning').hidden = verdict?.level !== 'suspicious' && verdict?.level !== 'dangerous';
+    (advanced ? renderVerdict : renderAdvice)(verdictBox, verdict);
+    const bad = verdict?.level === 'suspicious' || verdict?.level === 'dangerous';
+    $('save-warning').hidden = !bad;
+    // "unknown" is a login that is neither protected already nor suspicious.
+    $('protect').hidden = verdict?.level !== 'unknown';
   };
-  await refresh();
+  await initView($('view'), (value) => {
+    advanced = value;
+    refresh();
+  });
   chrome.storage.onChanged.addListener((changes) => {
     if (changes[`verdict:${tabId}`]) refresh();
   });
@@ -54,10 +62,12 @@ async function main(): Promise<void> {
   sync();
 
   ($('learn') as HTMLButtonElement).disabled = !host;
-  $('learn').addEventListener('click', async () => {
-    await chrome.tabs.create({ url: chrome.runtime.getURL(`ui/options.html#${new URLSearchParams({ login: tab?.url ?? '' })}`) });
-    window.close();
-  });
+  for (const id of ['learn', 'protect']) {
+    $(id).addEventListener('click', async () => {
+      await chrome.tabs.create({ url: chrome.runtime.getURL(`ui/options.html#${new URLSearchParams({ login: tab?.url ?? '' })}`) });
+      window.close();
+    });
+  }
 
   $('save').addEventListener('click', async () => {
     const status = $('save-status');

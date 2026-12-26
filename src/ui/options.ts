@@ -7,10 +7,12 @@ import {
   editServices,
   saveSettings,
 } from '../shared/storage.ts';
-import { parseLoginUrl } from '../shared/services.ts';
-import type { ProtectedService, Settings } from '../shared/types.ts';
+import type { ProtectedService, Settings, VisualReference } from '../shared/types.ts';
+import { initCalibration } from './calibrate.ts';
 import { $, el } from './common.ts';
 import { renderModeChoice } from './mode.ts';
+import { download, runPages } from './pages.ts';
+import { initView } from './view.ts';
 
 const BOOL_KEYS = [
   'disableListUpdates',
@@ -97,15 +99,7 @@ function serviceCard(svc: ProtectedService): HTMLElement {
     await renderServices();
   });
   const row = el('div', { className: 'row' }, save);
-  if (!svc.builtin) {
-    const remove = el('button', { className: 'danger', textContent: 'Remove service' });
-    remove.addEventListener('click', async () => {
-      if (!confirm(`Remove ${svc.name} and its references?`)) return;
-      await editServices((all) => void all.splice(0, all.length, ...all.filter((s) => s.id !== svc.id)));
-      await renderServices();
-    });
-    row.append(remove);
-  }
+  if (!svc.builtin) row.append(removeButton(svc));
 
   return el(
     'div',
@@ -123,51 +117,52 @@ function serviceCard(svc: ProtectedService): HTMLElement {
   );
 }
 
+/** The simple view: what is protected and what is still missing. */
+function simpleCard(svc: ProtectedService): HTMLElement {
+  const has = (match: (r: VisualReference) => boolean) => svc.references.some(match);
+  const known: Array<[string, boolean]> = [
+    ['computer', svc.builtin || has((r) => !r.passwordStep && r.viewport.width >= 600)],
+    ['phone', svc.builtin || has((r) => !r.passwordStep && r.viewport.width < 600)],
+    ['password page', has((r) => !!r.passwordStep)],
+  ];
+  const card = el(
+    'div',
+    { className: 'card service' },
+    el('div', {}, el('strong', { textContent: svc.name }), el('div', { className: 'muted', textContent: svc.legitDomains.slice(0, 3).join(', ') + (svc.legitDomains.length > 3 ? '…' : '') })),
+    el('div', { className: 'chips' }, ...known.filter(([, ok]) => ok).map(([label]) => el('span', { className: 'chip', textContent: `✓ ${label}` }))),
+  );
+  if (!svc.builtin) card.append(removeButton(svc));
+  return card;
+}
+
+function removeButton(svc: ProtectedService): HTMLElement {
+  const remove = el('button', { className: 'danger', textContent: 'Remove' });
+  remove.addEventListener('click', async () => {
+    if (!confirm(`Stop protecting ${svc.name}?`)) return;
+    await editServices((all) => void all.splice(0, all.length, ...all.filter((s) => s.id !== svc.id)));
+    await renderServices();
+  });
+  return remove;
+}
+
 async function renderServices(): Promise<void> {
   const services = await getServices();
   editing = false;
-  $('services').replaceChildren(...services.map((s) => serviceCard(s)));
+  $('services').replaceChildren(...services.map(document.body.classList.contains('advanced') ? serviceCard : simpleCard));
 }
 
 /** Opens each login page twice, as wide as a computer and as a phone, to learn how it looks. */
 async function learnLogins(): Promise<void> {
   const box = $('new-urls') as HTMLTextAreaElement;
-  const button = $('learn') as HTMLButtonElement;
-  const lines = [...new Set(box.value.split('\n').map((l) => l.trim()).filter(Boolean))];
-  const { os } = await chrome.runtime.getPlatformInfo();
-  // On a phone there is only one layout to see. The windows are opened one at a time.
-  const layouts = os === 'android' ? [{ phone: true, label: 'phone' }] : [{ phone: false, label: 'computer' }, { phone: true, label: 'phone' }];
-
-  const failed: string[] = [];
-  const rows = lines.map((line) => el('li', {}, el('code', { textContent: line }), ' ', el('span', { className: 'muted', textContent: 'waiting' })));
-  $('learn-log').replaceChildren(...rows);
-  button.disabled = true;
-  try {
-    for (const [i, line] of lines.entries()) {
-      const status = rows[i]!.lastElementChild!;
-      const url = parseLoginUrl(line);
-      const saved: string[] = [];
-      let name = '';
-      let error = url ? '' : 'This is not a web address.';
-      for (const { phone, label } of url ? layouts : []) {
-        status.textContent = `opening the ${label} layout…`;
-        const res = await send({ type: 'learn-login', url: url!, phone });
-        if (!res.ok) {
-          error = res.error;
-          break;
-        }
-        name = res.message ?? '';
-        saved.push(label);
-      }
-      const done = `✓ saved as ${name}, ${saved.join(' and ')} layout`;
-      status.textContent = !error ? done : saved.length ? `${done} only: ${error}` : `✗ ${error}`;
-      if (error) failed.push(line);
-    }
-  } finally {
-    button.disabled = false;
-    box.value = failed.join('\n'); // ready to try again
-    if (!editing) await renderServices();
-  }
+  const failed = await runPages({
+    box,
+    button: $('learn') as HTMLButtonElement,
+    log: $('learn-log'),
+    request: (url, phone) => ({ type: 'learn-login', url, phone }),
+    describe: (done) => `saved as ${done[0]!.response.message}, ${done.map((d) => d.layout).join(' and ')} layout`,
+  });
+  box.value = failed.join('\n'); // ready to try again
+  if (!editing) await renderServices();
 }
 
 async function renderFalsePositives(): Promise<void> {
@@ -196,12 +191,7 @@ async function exportData(): Promise<void> {
     services: await getServices(),
     falsePositives: await getFalsePositives(),
   };
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-  const a = el('a');
-  a.href = url;
-  a.download = 'espresso-backup.json';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  download('espresso-backup.json', data);
 }
 
 async function importData(file: File): Promise<void> {
@@ -222,7 +212,9 @@ async function importData(file: File): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  await Promise.all([loadSettings(), renderServices(), renderFalsePositives()]);
+  await Promise.all([loadSettings(), renderFalsePositives()]);
+  await initView($('view'), () => renderServices());
+  initCalibration();
   $('save-settings').addEventListener('click', () => storeSettings().catch((e) => ($('settings-status').textContent = String(e))));
   $('update-lists').addEventListener('click', async () => {
     $('settings-status').textContent = 'Updating…';

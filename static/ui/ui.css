@@ -45,3 +45,17 @@ label.mode { align-items: flex-start; border: 1px solid var(--line); border-radi
 label.mode:has(input:checked) { border-color: var(--accent); }
 .mode-text { display: block; margin-top: 2px; }
 button:disabled { opacity: .5; cursor: default; }
+body:not(.advanced) .advanced-only, body.advanced .simple-only { display: none; }
+[hidden] { display: none !important; }
+.advice { border-radius: 8px; padding: 12px; color: #fff; }
+.advice strong { display: block; font-size: 17px; margin-bottom: 2px; }
+.advice.dangerous { background: var(--danger); }
+.advice.suspicious { background: var(--warn); }
+.advice.unknown { background: var(--unknown); }
+.advice.safe { background: var(--ok); }
+.host { word-break: break-all; }
+.service { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.service > :first-child { flex: 1 1 200px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--ok); border-radius: 999px; padding: 1px 9px; font-size: 12px; }
+#protect { width: 100%; }

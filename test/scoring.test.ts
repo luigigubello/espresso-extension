@@ -191,3 +191,17 @@ test('the names on social login buttons do not add up', () => {
   assert.equal(v.level, 'unknown');
   assert.ok(!run('welcome').findings.some((f) => f.id.startsWith('brand.text.')));
 });
+
+test('plain explanations contain no technical details', () => {
+  const v = evaluate(
+    input({
+      hostname: 'x1.pages.dev',
+      inPhishingFeed: true,
+      page: signals({ hasPasswordField: true, hasTurnstile: true, resourceHosts: ['aadcdn.msftauth.net'], text: 'microsoft view document', formActionHosts: ['collector.invalid'] }),
+      scripts: [analyzeScript('if (navigator.webdriver) fetch("https://api.telegram.org/bot1:a/x"); debugger; debugger; debugger;')],
+      visual: { serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.95 },
+    }),
+  );
+  assert.ok(v.findings.length >= 8);
+  for (const f of v.findings) assert.doesNotMatch(f.plain, /aadcdn|webdriver|javascript|captcha|\bbot\b|%/i, f.id);
+});
