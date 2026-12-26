@@ -4,8 +4,10 @@
 
 import { send, type FieldLocation, type FrameField, type FrameReport, type TabMessage } from '../shared/messages.ts';
 import type { Verdict } from '../shared/types.ts';
-import { hasBanner, hideBanner, setBannerVisible, showBanner } from './banner.ts';
+import { hideBanner, showBanner } from './banner.ts';
 import { collectSignals, detectLogin, locateInFrame, locateLoginFields, visibleFrames } from './collect.ts';
+import { allowPasswords, askBeforeTyping, closeQuestion, guardPasswords, passwordsAllowed } from './guard.ts';
+import { hasOverlay, setOverlaysVisible } from './overlay.ts';
 
 const isPage = window.top === window;
 
@@ -21,13 +23,28 @@ function loginStep(login = detectLogin()): string {
   return login.hasPasswordField ? 'password' : login.hasLoginForm ? 'identifier' : 'none';
 }
 
+let current: Verdict | null | undefined;
+
+/** The user went to a password field, in the page or in one of its frames. */
+function passwordAttempt(): void {
+  const allow = () => {
+    allowPasswords();
+    send({ type: 'allow-password' }).catch(() => {});
+  };
+  if (passwordsAllowed()) allow(); // a frame that was loaded after the answer
+  else if (current?.level === 'dangerous') askBeforeTyping(current, allow);
+}
+
 function render(verdict: Verdict | null | undefined): void {
+  current = verdict;
+  guardPasswords(verdict?.level === 'dangerous' ? passwordAttempt : null);
+  if (verdict?.level !== 'dangerous') closeQuestion();
   if (!verdict || verdict.falsePositive || (verdict.level !== 'dangerous' && verdict.level !== 'suspicious')) {
     hideBanner();
     return;
   }
   showBanner(verdict, {
-    onFalsePositive: () => {
+    onFalseAlarm: () => {
       send({ type: 'open-false-positive', hostname: location.hostname, trusted: true }).catch(() => {});
     },
   });
@@ -62,12 +79,12 @@ function schedule(delay: number): void {
 
 let showAgain: ReturnType<typeof setTimeout> | undefined;
 
-/** Hides the banner, waits for the page to be painted without it, then locates the fields. */
+/** Hides the warnings, waits for the page to be painted without it, then locates the fields. */
 async function locate(frames: FrameField[]): Promise<FieldLocation[]> {
-  if (hasBanner()) {
-    setBannerVisible(false);
+  if (hasOverlay()) {
+    setOverlaysVisible(false);
     clearTimeout(showAgain);
-    showAgain = setTimeout(() => setBannerVisible(true), 1500); // if 'located' never arrives
+    showAgain = setTimeout(() => setOverlaysVisible(true), 1500); // if 'located' never arrives
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       setTimeout(resolve, 300);
@@ -84,6 +101,8 @@ async function frameReport(): Promise<FrameReport | null> {
 chrome.runtime.onMessage.addListener((msg: TabMessage, _sender, sendResponse) => {
   if (!isPage) {
     if (msg.type === 'locate-in-frame') sendResponse(locateInFrame());
+    if (msg.type === 'guard-passwords') guardPasswords(msg.on ? () => void send({ type: 'password-attempt' }).catch(() => {}) : null);
+    if (msg.type === 'password-allowed') allowPasswords();
     if (msg.type !== 'frame-signals') return undefined;
     frameReport().then(sendResponse, () => sendResponse(null));
     return true; // answered asynchronously
@@ -95,9 +114,10 @@ chrome.runtime.onMessage.addListener((msg: TabMessage, _sender, sendResponse) =>
   if (msg.type === 'visible-frames') sendResponse(visibleFrames(msg.frames));
   if (msg.type === 'located') {
     clearTimeout(showAgain);
-    setBannerVisible(true);
+    setOverlaysVisible(true);
   }
   if (msg.type === 'verdict') render(msg.verdict);
+  if (msg.type === 'password-attempt') passwordAttempt();
   if (msg.type === 'collect') schedule(0);
   return undefined;
 });

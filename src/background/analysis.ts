@@ -4,10 +4,11 @@ import { analyzeScript } from '../shared/heuristics.ts';
 import type { TabMessage } from '../shared/messages.ts';
 import { evaluate, isLoginLike, legitServicesFor, type AnalysisInput, type FrameInfo, type VisualMatch } from '../shared/scoring.ts';
 import {
-  getFalsePositives,
+  getLoginFrameIds,
   getNavigation,
   getServices,
   getSettings,
+  getTrustedSites,
   setVerdict,
 } from '../shared/storage.ts';
 import type { DomainInfo, PageSignals, ScriptReport, Settings, Verdict } from '../shared/types.ts';
@@ -40,6 +41,7 @@ export async function analyzeTab(tabId: number, signals: PageSignals): Promise<V
     await updateBadge(tabId, verdict);
     const msg: TabMessage = { type: 'verdict', verdict };
     chrome.tabs.sendMessage(tabId, msg, { frameId: 0 }).catch(() => {});
+    await tellFrames(tabId, { type: 'guard-passwords', on: verdict.level === 'dangerous' });
     return verdict;
   };
 
@@ -61,6 +63,11 @@ export async function analyzeTab(tabId: number, signals: PageSignals): Promise<V
   }
 }
 
+/** To every frame that has shown a login. Nobody waits for the answers. */
+export async function tellFrames(tabId: number, message: TabMessage): Promise<void> {
+  for (const frameId of await getLoginFrameIds(tabId)) chrome.tabs.sendMessage(tabId, message, { frameId }).catch(() => {});
+}
+
 async function isStillOn(tabId: number, hostname: string): Promise<boolean> {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   return !!tab && (tab.url === undefined || hostnameOf(tab.url) === hostname);
@@ -72,10 +79,10 @@ async function analyzeLocally(tabId: number, signals: PageSignals): Promise<Anal
   const url = tab.url ?? signals.url;
   const hostname = hostnameOf(url) ?? '';
   if (hostname !== hostnameOf(signals.url)) return null; // the tab is already on another site
-  const [settings, allServices, falsePositives, suffix, navigation] = await Promise.all([
+  const [settings, allServices, trustedSites, suffix, navigation] = await Promise.all([
     getSettings(),
     getServices(),
-    getFalsePositives(),
+    getTrustedSites(),
     suffixInfo(hostname),
     getNavigation(tabId),
   ]);
@@ -131,7 +138,7 @@ async function analyzeLocally(tabId: number, signals: PageSignals): Promise<Anal
     visual,
     services,
     settings,
-    falsePositive: falsePositives.includes(trustKey(hostname, frame?.host ?? null)),
+    trusted: trustedSites.find((s) => s.key === trustKey(hostname, frame?.host ?? null)) ?? null,
     now: Date.now(),
   };
 }

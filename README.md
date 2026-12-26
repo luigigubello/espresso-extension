@@ -61,11 +61,15 @@ The popup and the settings have two views, chosen with **Advanced view**. The si
 
 *Settings, Advanced view, Calibration* opens a list of genuine login pages in both layouts and measures them as if the extension had never seen them, even the protected ones. Whatever reaches the "suspicious" score would be a false alarm. The report (`espresso-calibration.json`) has score, findings and visual fingerprint of each page, without the parameters of the address, and stays on your computer. It says nothing about missed phishing: that needs samples.
 
-### Warning banner and false positives
+### Warnings and false alarms
 
-When a page is suspicious, a large banner appears at the top of the page. It lives in a closed shadow root and is re-attached if the page removes it; the toolbar badge (`!` or `?`) is a second signal that the page cannot touch.
+When a page is suspicious, a large banner appears at the top of the page. It lives in a closed shadow root, the styles of the page cannot hide it, and it is put back if the page removes or moves it; the toolbar badge (`!` or `?`) is a second signal that the page cannot touch.
 
-**Not phishing** opens a confirmation page of the extension: the website cannot click it for you (clickjacking, synthetic events). False positives are stored per full hostname, so trusting `foo.pages.dev` does not trust every site on `pages.dev`. If the login comes from another site, only that pair of page and frame is trusted.
+If the page is probably phishing, Espresso also asks before you type a password, in the page or in one of its frames (`src/content/guard.ts`). **Type it anyway** is valid until you leave the page and does not mark the site as trusted. Fields that are not declared as passwords, and what a password manager fills in by itself, are not stopped.
+
+**False alarm?** opens a confirmation page of the extension: the website cannot click it for you (clickjacking, synthetic events). Sites are trusted per full hostname, so trusting `foo.pages.dev` does not trust every site on `pages.dev`. If the login comes from another site, only that pair of page and frame is trusted.
+
+*Sites you trust*, in the settings, lists them with the date and what Espresso had noticed. This stays in the browser (and in the backup, if you export one) and helps to calibrate the weights. You can take the trust back there or from the popup. It also ends by itself if the site gets into the phishing feed later, because it may have been hacked.
 
 ## Privacy: two modes
 

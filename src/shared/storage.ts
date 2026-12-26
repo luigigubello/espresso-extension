@@ -3,7 +3,8 @@
 
 import { decode } from './fingerprint.ts';
 import { DEFAULT_SERVICES, DEFAULT_SETTINGS } from './defaults.ts';
-import type { DomainInfo, NavigationInfo, ProtectedService, Settings, Verdict } from './types.ts';
+import { readTrustedSites } from './trust.ts';
+import type { DomainInfo, NavigationInfo, ProtectedService, Settings, TrustedSite, Verdict } from './types.ts';
 
 const local = () => chrome.storage.local;
 // storage.session lives in memory and survives service worker restarts.
@@ -52,20 +53,24 @@ export function editServices<T>(change: (services: ProtectedService[]) => T): Pr
   }) as Promise<T>;
 }
 
-/** False positives are stored per full hostname, never per registrable domain (see trustKey()). */
-export async function getFalsePositives(): Promise<string[]> {
-  return getLocal<string[]>('falsePositives', []);
+/** Sites are trusted per full hostname, never per registrable domain (see trustKey()). */
+export async function getTrustedSites(): Promise<TrustedSite[]> {
+  return readTrustedSites(await getLocal<unknown>('falsePositives', []));
 }
 
-export async function addFalsePositive(key: string): Promise<void> {
-  const list = new Set(await getFalsePositives());
-  list.add(key.toLowerCase());
-  await local().set({ falsePositives: [...list].sort() });
+export async function editTrustedSites(change: (sites: TrustedSite[]) => TrustedSite[]): Promise<void> {
+  await navigator.locks.request('trusted', async () => {
+    await local().set({ falsePositives: readTrustedSites(change(await getTrustedSites())) });
+  });
 }
 
-export async function removeFalsePositive(hostname: string): Promise<void> {
-  const list = (await getFalsePositives()).filter((h) => h !== hostname);
-  await local().set({ falsePositives: list });
+/** Replaces the entry of the same site, if any. */
+export function trust(site: TrustedSite): Promise<void> {
+  return editTrustedSites((all) => [...all.filter((s) => s.key !== site.key), site]);
+}
+
+export function stopTrusting(key: string): Promise<void> {
+  return editTrustedSites((all) => all.filter((s) => s.key !== key));
 }
 
 // --- Domain cache -----------------------------------------------------------

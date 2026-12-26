@@ -8,7 +8,12 @@ export type Request =
   /** Sent by a frame that shows a login, or no longer does. */
   | { type: 'frame-login' }
   | { type: 'open-false-positive'; hostname: string; trusted: boolean }
-  | { type: 'confirm-false-positive'; hostname: string; frameHost: string | null }
+  /** `tabId` is the tab with the false alarm, to remember its reasons. */
+  | { type: 'confirm-false-positive'; hostname: string; frameHost: string | null; tabId: number }
+  /** From a frame: the user went to a password field that is being guarded. */
+  | { type: 'password-attempt' }
+  /** From the page: the user wants to type the password anyway. */
+  | { type: 'allow-password' }
   | {
       type: 'save-reference';
       tabId: number;
@@ -34,9 +39,12 @@ export type TabMessage =
   | { type: 'visible-frames'; frames: Array<FrameField | null> }
   | { type: 'locate'; frames: FrameField[] }
   | { type: 'located' }
+  | { type: 'password-attempt' }
   // To a frame.
   | { type: 'frame-signals' }
-  | { type: 'locate-in-frame' };
+  | { type: 'locate-in-frame' }
+  | { type: 'guard-passwords'; on: boolean }
+  | { type: 'password-allowed' };
 
 /** Answer to 'frame-signals'. */
 export interface FrameReport {

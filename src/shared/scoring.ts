@@ -4,6 +4,7 @@ import { SHORTENERS } from './defaults.ts';
 import { findKeywords, findPhrases } from './heuristics.ts';
 import { PHISHING_PHRASES } from './defaults.ts';
 import { findLookalike, hostnameOf, isIpAddress, matchesAny, matchesDomain } from './hostname.ts';
+import { trustHolds } from './trust.ts';
 import type {
   DomainInfo,
   Finding,
@@ -12,6 +13,7 @@ import type {
   ProtectedService,
   ScriptReport,
   Settings,
+  TrustedSite,
   Verdict,
   VerdictLevel,
 } from './types.ts';
@@ -47,7 +49,8 @@ export interface AnalysisInput {
   visual: VisualMatch | null;
   services: ProtectedService[];
   settings: Settings;
-  falsePositive: boolean;
+  /** The entry of the user's list for this site, if any. */
+  trusted: TrustedSite | null;
   now: number;
 }
 
@@ -94,7 +97,17 @@ export function evaluate(input: AnalysisInput): Verdict {
     add('service.legit', 'info', -100, `This is an official ${legit.map((s) => s.name).join(', ')} address.`, `Official ${legit.map((s) => s.name).join(', ')} domain.`);
   }
 
-  if (input.inPhishingFeed) add('feed.listed', 'critical', 100, 'This site was already reported as phishing.', 'This site is in a public phishing feed.');
+  const falsePositive = !!input.trusted && trustHolds(input.trusted, input.inPhishingFeed);
+  if (input.inPhishingFeed) {
+    const since = !!input.trusted && !falsePositive;
+    add(
+      'feed.listed',
+      'critical',
+      100,
+      since ? 'You trusted this site, but it has been reported as phishing since then.' : 'This site was already reported as phishing.',
+      `This site is in a public phishing feed${since ? ', and was not when you trusted it' : ''}.`,
+    );
+  }
 
   // --- Domain -------------------------------------------------------------
   if (isIpAddress(host) && loginLike) add('domain.ip', 'high', 30, 'The address is a number instead of a name. Real login pages do not do that.', 'Login page served from a bare IP address.');
@@ -199,7 +212,7 @@ export function evaluate(input: AnalysisInput): Verdict {
 
   const score = Math.max(0, f.reduce((s, x) => s + x.weight, 0));
   let level: VerdictLevel;
-  if (input.falsePositive) level = 'safe';
+  if (falsePositive) level = 'safe';
   else if (legit.length && !input.inPhishingFeed) level = 'safe';
   else if (score >= input.settings.dangerousScore) level = 'dangerous';
   else if (score >= input.settings.suspiciousScore) level = 'suspicious';
@@ -214,7 +227,7 @@ export function evaluate(input: AnalysisInput): Verdict {
     score,
     findings: f,
     analyzedAt: input.now,
-    falsePositive: input.falsePositive,
+    falsePositive,
     frameHost: frame?.host ?? null,
     pending: false,
   };

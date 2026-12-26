@@ -3,8 +3,9 @@
 import { hostnameOf } from '../shared/hostname.ts';
 import type { Request, Response } from '../shared/messages.ts';
 import { trustKey } from '../shared/frames.ts';
-import { addFalsePositive, addLoginFrame, clearTab, clearVerdict, getServices, getVerdict } from '../shared/storage.ts';
-import { analyzeTab, updateBadge } from './analysis.ts';
+import { addLoginFrame, clearTab, clearVerdict, getServices, getVerdict, trust } from '../shared/storage.ts';
+import { trustedSite } from '../shared/trust.ts';
+import { analyzeTab, tellFrames, updateBadge } from './analysis.ts';
 import { learnLogin, measureLogin, saveReferenceFromTab } from './learn.ts';
 import { updateLists } from './lists.ts';
 import { registerNavigationListeners } from './navigation.ts';
@@ -80,8 +81,20 @@ async function handle(req: Request, sender: chrome.runtime.MessageSender): Promi
     }
     case 'confirm-false-positive': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
-      await addFalsePositive(trustKey(req.hostname, req.frameHost));
-      return { ok: true, message: `${req.hostname} added to false positives.` };
+      const verdict = await getVerdict(req.tabId);
+      const same = verdict?.hostname === req.hostname && verdict.frameHost === req.frameHost;
+      await trust(trustedSite(trustKey(req.hostname, req.frameHost), same ? verdict : null, Date.now()));
+      return { ok: true, message: `You trust ${req.hostname} now.` };
+    }
+    case 'password-attempt': {
+      if (!sender.tab?.id || !sender.frameId) return { ok: false, error: 'not a frame' };
+      await chrome.tabs.sendMessage(sender.tab.id, { type: 'password-attempt' }, { frameId: 0 }).catch(() => {});
+      return { ok: true };
+    }
+    case 'allow-password': {
+      if (!sender.tab?.id || sender.frameId !== 0) return { ok: false, error: 'not a top frame' };
+      await tellFrames(sender.tab.id, { type: 'password-allowed' });
+      return { ok: true };
     }
     case 'save-reference': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };

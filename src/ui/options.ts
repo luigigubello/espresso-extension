@@ -1,12 +1,14 @@
 import { send } from '../shared/messages.ts';
 import {
-  getFalsePositives,
+  editServices,
+  editTrustedSites,
   getServices,
   getSettings,
-  removeFalsePositive,
-  editServices,
+  getTrustedSites,
   saveSettings,
+  stopTrusting,
 } from '../shared/storage.ts';
+import { readTrustedSites } from '../shared/trust.ts';
 import type { ProtectedService, Settings, VisualReference } from '../shared/types.ts';
 import { initCalibration } from './calibrate.ts';
 import { $, el } from './common.ts';
@@ -169,21 +171,30 @@ async function learnLogins(): Promise<void> {
   if (!editing) await renderServices();
 }
 
-async function renderFalsePositives(): Promise<void> {
-  const list = await getFalsePositives();
+async function renderTrustedSites(): Promise<void> {
+  const list = await getTrustedSites();
   const box = $('false-positives');
   if (!list.length) {
     box.replaceChildren(el('p', { className: 'muted', textContent: 'None.' }));
     return;
   }
   const table = el('table');
-  for (const host of list) {
+  for (const site of list) {
     const del = el('button', { className: 'secondary', textContent: 'Remove' });
     del.addEventListener('click', async () => {
-      await removeFalsePositive(host);
-      await renderFalsePositives();
+      await stopTrusting(site.key);
+      await renderTrustedSites();
     });
-    table.append(el('tr', {}, el('td', {}, el('code', { textContent: host })), el('td', {}, del)));
+    const reasons = site.findings.filter((f) => f.weight > 0);
+    const cell = el('td', {}, el('code', { textContent: site.key }));
+    if (site.trustedAt) cell.append(el('div', { className: 'muted', textContent: `Since ${new Date(site.trustedAt).toLocaleDateString()}` }));
+    if (reasons.length) {
+      cell.append(
+        el('div', { className: 'muted simple-only', textContent: `Espresso had noticed: ${reasons[0]!.plain}` }),
+        el('div', { className: 'muted advanced-only', textContent: `Score ${site.score}: ${reasons.map((f) => `${f.id} +${f.weight}`).join(', ')}` }),
+      );
+    }
+    table.append(el('tr', {}, cell, el('td', {}, del)));
   }
   box.replaceChildren(table);
 }
@@ -193,7 +204,7 @@ async function exportData(): Promise<void> {
     format: 'espresso-backup/1',
     settings: await getSettings(),
     services: await getServices(),
-    falsePositives: await getFalsePositives(),
+    falsePositives: await getTrustedSites(),
   };
   download('espresso-backup.json', data);
 }
@@ -211,12 +222,12 @@ async function importData(file: File): Promise<void> {
     await saveSettings(settings);
   }
   if (Array.isArray(data.falsePositives)) {
-    await chrome.storage.local.set({ falsePositives: data.falsePositives.filter((h: unknown) => typeof h === 'string') });
+    await editTrustedSites(() => readTrustedSites(data.falsePositives));
   }
 }
 
 async function main(): Promise<void> {
-  await Promise.all([loadSettings(), renderFalsePositives()]);
+  await Promise.all([loadSettings(), renderTrustedSites()]);
   await initView($('view'), () => renderServices());
   initCalibration();
   $('save-settings').addEventListener('click', () => storeSettings().catch((e) => ($('settings-status').textContent = String(e))));
@@ -237,6 +248,7 @@ async function main(): Promise<void> {
   // A login page visited in another tab may have added a reference.
   chrome.storage.onChanged.addListener((changes) => {
     if (changes.services && !editing) renderServices();
+    if (changes.falsePositives) renderTrustedSites();
   });
   $('export').addEventListener('click', () => exportData());
   $('import').addEventListener('change', async (e) => {
@@ -245,7 +257,7 @@ async function main(): Promise<void> {
     try {
       await importData(file);
       $('backup-status').textContent = 'Imported.';
-      await Promise.all([loadSettings(), renderServices(), renderFalsePositives()]);
+      await Promise.all([loadSettings(), renderServices(), renderTrustedSites()]);
     } catch (err) {
       $('backup-status').textContent = `Error: ${err instanceof Error ? err.message : String(err)}`;
     }

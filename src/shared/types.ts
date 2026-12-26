@@ -23,12 +23,22 @@ export interface Verdict {
   score: number;
   findings: Finding[];
   analyzedAt: number;
-  /** True when the user marked this hostname as a false positive. */
+  /** True when the user trusts this site, and nothing serious has happened since. */
   falsePositive: boolean;
   /** Host of the login form, when it is in a frame of another site. */
   frameHost: string | null;
   /** True while network lookups are still running: a second verdict will follow. */
   pending: boolean;
+}
+
+/** A site that the user trusts after a false alarm. */
+export interface TrustedSite {
+  /** Full hostname, or a pair of page and frame (see trustKey()). */
+  key: string;
+  trustedAt: number | null;
+  /** What Espresso had noticed at that moment: shows why, and helps to calibrate the weights. */
+  score: number | null;
+  findings: Array<Pick<Finding, 'id' | 'weight' | 'plain'>>;
 }
 
 /** Signals collected by the content script from the DOM. */

@@ -14,7 +14,7 @@ $('confirm').addEventListener('click', async () => {
     $('status').textContent = 'Invalid hostname.';
     return;
   }
-  const res = await send({ type: 'confirm-false-positive', hostname: host, frameHost });
+  const res = await send({ type: 'confirm-false-positive', hostname: host, frameHost, tabId });
   $('status').textContent = res.ok ? (res.message ?? 'Done.') : `Error: ${res.error}`;
   if (res.ok && Number.isInteger(tabId)) {
     await send({ type: 'reanalyze', tabId });

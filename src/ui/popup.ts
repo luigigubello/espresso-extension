@@ -1,6 +1,8 @@
 import { hostnameOf, matchesAny } from '../shared/hostname.ts';
 import { send } from '../shared/messages.ts';
-import { getServices } from '../shared/storage.ts';
+import { trustKey } from '../shared/frames.ts';
+import { getServices, stopTrusting } from '../shared/storage.ts';
+import type { Verdict } from '../shared/types.ts';
 import { $, el, renderAdvice, renderVerdict } from './common.ts';
 import { renderModeChoice } from './mode.ts';
 import { initView } from './view.ts';
@@ -10,6 +12,7 @@ async function main(): Promise<void> {
   const tabId = tab?.id;
   const verdictBox = $('verdict');
   let advanced = false;
+  let current: Verdict | null | undefined;
   if (tabId === undefined) {
     verdictBox.textContent = 'No active tab.';
     return;
@@ -17,7 +20,8 @@ async function main(): Promise<void> {
 
   const refresh = async () => {
     const res = await send({ type: 'get-verdict', tabId });
-    const verdict = res.ok ? res.verdict : null;
+    const verdict = (current = res.ok ? res.verdict : null);
+    $('untrust').hidden = !verdict?.falsePositive;
     (advanced ? renderVerdict : renderAdvice)(verdictBox, verdict);
     const bad = verdict?.level === 'suspicious' || verdict?.level === 'dangerous';
     $('save-warning').hidden = !bad;
@@ -36,6 +40,11 @@ async function main(): Promise<void> {
     await send({ type: 'reanalyze', tabId });
   };
   $('reanalyze').addEventListener('click', reanalyze);
+  $('untrust').addEventListener('click', async () => {
+    if (!current) return;
+    await stopTrusting(trustKey(current.hostname, current.frameHost));
+    await reanalyze();
+  });
   await renderModeChoice($('mode'), reanalyze, { compact: true });
   $('options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
