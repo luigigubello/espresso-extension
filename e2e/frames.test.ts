@@ -45,7 +45,7 @@ test('a login inside a frame is analysed together with the page', async () => {
 test('frames without an address are analysed, hidden ones are ignored', async () => {
   await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));
   const port = new URL(base).port;
-  const login = readFileSync(new URL('login.html', FIXTURES), 'utf8').replace(/<!--.*?-->/s, '').replaceAll('"', '&quot;');
+  const login = readFileSync(new URL('login.html', FIXTURES), 'utf8').replaceAll('"', '&quot;');
   files.set('/srcdoc.html', framePage(`srcdoc="${login}"`));
   files.set('/sandbox.html', framePage(`sandbox="allow-scripts" srcdoc="${login}"`));
   files.set('/hidden.html', framePage(`src="http://kit.test:${port}/login.html"`).replace('width:700px;height:460px', 'width:700px;height:460px;visibility:hidden'));

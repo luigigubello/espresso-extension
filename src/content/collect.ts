@@ -205,7 +205,7 @@ export async function collectSignals(includeScripts: boolean): Promise<PageSigna
     ...new Set(
       [...document.forms]
         .map((f) => f.getAttribute('action'))
-        .filter((a): a is string => !!a && !a.startsWith('javascript:'))
+        .filter((a): a is string => !!a)
         .map(host)
         .filter((h): h is string => !!h),
     ),
