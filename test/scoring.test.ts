@@ -81,7 +81,7 @@ test('typical PhaaS Microsoft lure is dangerous', () => {
   const ids = v.findings.map((f) => f.id);
   assert.ok(ids.includes('domain.very-young'));
   assert.ok(ids.includes('brand.assets.microsoft'));
-  assert.ok(ids.includes('js.anti-bot'));
+  assert.ok(ids.includes('js.cloaking'));
 });
 
 const looksLike = (over: Partial<VisualMatch> = {}): VisualMatch => ({ serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.95, look: 'same', logo: false, ...over });
@@ -118,6 +118,16 @@ test('an honest login with a "Continue with Microsoft" button gets no points for
   for (const page of [{ text: 'microsoft sign in google microsoft' }, { title: 'Microsoft', text: 'google microsoft' }]) {
     assert.ok(run(page).findings.some((f) => f.id === 'brand.text.microsoft'), JSON.stringify(page));
   }
+});
+
+test('hiding from scanners counts on a login page, and is not enough for a warning', () => {
+  const scripts = [analyzeScript('if (navigator.webdriver) location = "about:blank"')];
+  const run = (over: Partial<PageSignals>) => {
+    const v = evaluate(input({ page: signals(over), scripts }));
+    return [v.level, v.score];
+  };
+  assert.deepEqual(run({ hasPasswordField: true }), ['unknown', 20]);
+  assert.deepEqual(run({}), ['safe', 0]);
 });
 
 test('the official Microsoft login is safe even if it loads Microsoft assets', () => {
@@ -236,7 +246,7 @@ test('plain explanations contain no technical details', () => {
     input({
       hostname: 'x1.pages.dev',
       page: signals({ hasPasswordField: true, hasTurnstile: true, resourceHosts: ['aadcdn.msftauth.net'], text: 'microsoft view document', formActionHosts: ['collector.invalid'] }),
-      scripts: [analyzeScript('if (navigator.webdriver) fetch("https://api.telegram.org/bot1:a/x"); debugger; debugger; debugger;')],
+      scripts: [analyzeScript('if (navigator.webdriver) location = "about:blank"; fetch("https://ipapi.co/json"); debugger; debugger; debugger;')],
       visual: looksLike({ similarity: 0.95 }),
     }),
   );

@@ -59,20 +59,45 @@ function count(re: RegExp, s: string): number {
   return s.match(re)?.length ?? 0;
 }
 
-/** Strings typical of anti-bot / anti-sandbox checks (see espresso README). */
-const ANTI_BOT_PATTERNS: Array<[string, RegExp]> = [
-  ['navigator.webdriver', /navigator\s*\.\s*webdriver|["']webdriver["']/],
-  ['selenium artifacts', /__selenium|_selenium|selenium-ide|__webdriver_evaluate|__driver_evaluate|cdc_[a-z0-9]{20,}/i],
-  ['phantomjs', /callPhantom|_phantom|phantomjs/i],
-  ['headless chrome', /HeadlessChrome/],
-  ['plugins/mimeTypes check', /navigator\s*\.\s*(plugins|mimeTypes)\s*\.\s*length/],
-  ['automation globals', /domAutomation|domAutomationController/],
-];
+/**
+ * Kits look for robots and send them elsewhere, to hide from the scanners. The
+ * check alone means nothing: 4 of 10 honest logins have it. Where the robot goes
+ * is not considered, because the kit chooses it.
+ */
+const ROBOT_CHECK = /navigator\s*(?:\.\s*|\[\s*["'])webdriver|["']webdriver["']|_selenium|__(?:webdriver|driver)_evaluate|callPhantom|_phantom|phantomjs|HeadlessChrome|domAutomation/gi;
+const LEAVES =
+  /\blocation(?:["']\s*\])?(?:\s*\.\s*href|\s*\[\s*["']href["']\s*\])?\s*=(?!=)|\blocation(?:["']\s*\])?\s*(?:\.\s*|\[\s*["'])(?:replace|assign)(?:["']\s*\])?\s*\(|about:blank|window\s*\.\s*close\s*\(/;
+/** How far after the check the page must be left, in characters. */
+const LEAVES_WITHIN = 200;
 
-/** Credential exfiltration endpoints and visitor geolocation services used by kits. */
+function hidesFromScanners(code: string): boolean {
+  for (const m of code.matchAll(ROBOT_CHECK)) {
+    const end = m.index + m[0].length;
+    if (LEAVES.test(code.slice(end, end + LEAVES_WITHIN))) return true;
+  }
+  return false;
+}
+
+const MAX_PAYLOADS = 20;
+const MAX_PAYLOAD = 400_000;
+
+/** The code with its escapes decoded (\x6c, \u006c, %6c), followed by the texts that it keeps in base64. */
+function revealed(code: string): string {
+  const plain = code.replace(/\\x([0-7][0-9a-f])|\\u00([0-7][0-9a-f])|%([2-7][0-9a-f])/gi, (_, x, u, p) => String.fromCharCode(parseInt(x ?? u ?? p, 16)));
+  const payloads: string[] = [];
+  for (const [, text] of code.matchAll(/["'`]([A-Za-z0-9+/]{80,}={0,2})["'`]/g)) {
+    if (payloads.length === MAX_PAYLOADS) break;
+    try {
+      payloads.push(atob(text!.slice(0, MAX_PAYLOAD)));
+    } catch {
+      // not base64
+    }
+  }
+  return [plain, ...payloads].join('\n');
+}
+
+/** Services that kits use to receive what the user types and to know where they are. */
 const EXFIL_PATTERNS: Array<[string, RegExp]> = [
-  ['telegram bot api', /api\.telegram\.org\/bot/i],
-  ['discord webhook', /discord(app)?\.com\/api\/webhooks/i],
   ['ip geolocation', /ipapi\.co|ip-api\.com|ipinfo\.io|ipify\.org|geoplugin\.net|ipgeolocation\.io|ipwho\.is/i],
   ['form-to-email service', /formspree\.io|formsubmit\.co|getform\.io/i],
 ];
@@ -87,7 +112,6 @@ export function analyzeScript(code: string, source = 'inline'): ScriptReport {
   const decoders = count(/\batob\s*\(|String\.fromCharCode|\bunescape\s*\(|decodeURIComponent\s*\(\s*escape/g, sample);
   const base64Blobs = count(/["'`][A-Za-z0-9+/]{1000,}={0,2}["'`]/g, sample);
   const antiDebug = count(/\bdebugger\b/g, sample);
-  const antiBot = ANTI_BOT_PATTERNS.filter(([, re]) => re.test(sample)).map(([n]) => n);
   const exfiltration = EXFIL_PATTERNS.filter(([, re]) => re.test(sample)).map(([n]) => n);
   const entropy = shannonEntropy(sample.slice(0, 200_000));
 
@@ -113,7 +137,7 @@ export function analyzeScript(code: string, source = 'inline'): ScriptReport {
     decoders,
     longestLine,
     base64Blobs,
-    antiBot,
+    cloaking: hidesFromScanners(revealed(sample)),
     exfiltration,
     antiDebug,
     obfuscationScore: Math.min(1, s),

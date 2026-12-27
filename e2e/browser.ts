@@ -25,7 +25,8 @@ export const files = new Map<string, string | Buffer>([
 ]);
 
 // An external script with a visible signature, on the page's own host and on another one.
-const KIT_JS = 'if (navigator.webdriver) { /* anti-bot */ }';
+// Nothing calls it: this browser is a robot too.
+const KIT_JS = 'function hide() { if (navigator.webdriver) location.href = "about:blank"; }';
 files.set('/same.js', KIT_JS);
 files.set('/cross.js', KIT_JS);
 export const hits = new Map<string, number>();
