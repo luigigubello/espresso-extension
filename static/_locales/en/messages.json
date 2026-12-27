@@ -82,7 +82,7 @@
   "welcomeAccess": { "message": "2. Allow access to websites" },
   "welcomeAccessText": { "message": "Espresso needs to read the pages you visit in order to check them." },
   "allowAccess": { "message": "Allow access to websites" },
-  "accessGranted": { "message": "Access granted. When you have chosen the mode, you can close this tab." },
+  "accessGranted": { "message": "✓ Access granted. When you have chosen the mode, you can close this tab." },
   "accessDenied": { "message": "Access was not granted: Espresso cannot check pages." },
   "confirmPage": { "message": "Espresso — false alarm" },
   "confirmTitle": { "message": "Is this a false alarm?" },

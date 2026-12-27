@@ -171,6 +171,21 @@ test('the welcome page offers the choice, enhanced by default', async () => {
   await page.close();
 });
 
+test('the welcome page asks for access only when it is missing', async () => {
+  const page = await context.newPage();
+  const url = new URL('/ui/onboarding.html', worker.url()).href;
+  await page.goto(url);
+  await until('access status', async () => (await page.innerText('#status')).startsWith('✓'));
+  assert.equal(await page.isVisible('#grant'), false);
+  // Chromium always grants it to a test browser: answer as Firefox does after the install.
+  await page.addInitScript(() => { chrome.permissions.contains = (async () => false) as typeof chrome.permissions.contains; });
+  await page.goto(url);
+  await until('access button', () => page.isVisible('#grant'));
+  assert.equal(await page.isEnabled('#grant'), true);
+  assert.equal(await page.innerText('#status'), '');
+  await page.close();
+});
+
 test('a login saved on desktop is recognised on another site, on desktop and phone', async () => {
   const port = new URL(base).port;
   await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));

@@ -82,7 +82,7 @@
   "welcomeAccess": { "message": "2. Consenti l'accesso ai siti" },
   "welcomeAccessText": { "message": "Per controllare le pagine che visiti, Espresso deve poterle leggere." },
   "allowAccess": { "message": "Consenti l'accesso ai siti" },
-  "accessGranted": { "message": "Accesso consentito. Dopo aver scelto la modalità, puoi chiudere questa scheda." },
+  "accessGranted": { "message": "✓ Accesso consentito. Dopo aver scelto la modalità, puoi chiudere questa scheda." },
   "accessDenied": { "message": "Accesso non consentito: Espresso non può controllare le pagine." },
   "confirmPage": { "message": "Espresso — falso allarme" },
   "confirmTitle": { "message": "È un falso allarme?" },
