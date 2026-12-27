@@ -72,6 +72,7 @@ GitHub Actions
 - Actions are pinned to a commit SHA with the version in a comment, and the base image in the `Dockerfile` to its digest. `.github/dependabot.yml` proposes the updates.
 - Workflows only read (`contents: read`), except the `publish` job of `release.yml`. A job that can write must not check out or run repository code.
 - `release.yml` is started by hand from `main`. It publishes one release with the Chrome and the Firefox package (the same for desktop and Android), and fails if the version in `package.json` is not greater than every `v*` tag (`scripts/check-release.sh`). It never changes the version: that is a commit.
+- Commits on `main` must be signed: GitHub refuses the others. Merge pull requests with squash or a merge commit, not with rebase, which GitHub does not sign. If signing fails, fix the key: never turn signing off.
 
 ## Code conventions
 
