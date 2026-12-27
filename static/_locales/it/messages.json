@@ -47,6 +47,7 @@
   "adviceTrustedTitle": { "message": "Ti fidi di questo sito" },
   "adviceTrustedText": { "message": "Qui Espresso non mostra avvisi, perché glielo hai chiesto tu." },
   "adviceOfficialTitle": { "message": "Login ufficiale" },
+  "notWebsite": { "message": "Espresso controlla solo i siti web. In questa pagina non c'è niente da controllare." },
   "notAnalysed": { "message": "Questa pagina non è ancora stata controllata. Ricaricala o premi \"Analizza di nuovo\"." },
   "address": { "message": "Indirizzo:" },
   "loginComesFrom": { "message": "Il modulo di login viene da:" },

@@ -429,6 +429,27 @@ test('the simple popup gives advice, the advanced one the score', async () => {
   await popup.close();
 });
 
+test('the popup offers to analyse only websites', async () => {
+  const popup = await context.newPage();
+  const url = new URL('/ui/popup.html', worker.url()).href;
+  // In a tab the popup looks at itself, a page of the extension.
+  await popup.goto(url);
+  await until('explanation', async () => (await popup.innerText('#verdict')).includes('checks only websites'));
+  assert.equal(await popup.isVisible('#reanalyze'), false);
+  await popup.check('#advanced-view');
+  assert.equal(await popup.isVisible('#save-ref'), false);
+  assert.match(await popup.innerText('#verdict'), /checks only websites/);
+  await popup.uncheck('#advanced-view');
+
+  await popup.addInitScript(() => {
+    chrome.tabs.query = (async () => [{ id: 999999, url: 'https://new.test/' }]) as unknown as typeof chrome.tabs.query;
+  });
+  await popup.goto(url);
+  await until('invitation', async () => (await popup.innerText('#verdict')).includes('has not been checked yet'));
+  assert.equal(await popup.isVisible('#reanalyze'), true);
+  await popup.close();
+});
+
 test('the policy of our pages blocks code, images and styles from elsewhere', async () => {
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);

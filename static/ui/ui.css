@@ -36,6 +36,7 @@ details.card:not([open]) { padding-bottom: 0; gap: 0; }
 details.card:not([open]) > summary { margin-bottom: 0; border-bottom: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.split > [hidden] + :last-child { grid-column: 1 / -1; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 
 /* Settings: header and menu stay in view. */

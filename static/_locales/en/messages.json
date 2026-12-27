@@ -47,6 +47,7 @@
   "adviceTrustedTitle": { "message": "You trust this site" },
   "adviceTrustedText": { "message": "Espresso shows no warnings here, because you asked it not to." },
   "adviceOfficialTitle": { "message": "Official login" },
+  "notWebsite": { "message": "Espresso checks only websites. There is nothing to check on this page." },
   "notAnalysed": { "message": "This page has not been checked yet. Reload it, or press \"Analyze again\"." },
   "address": { "message": "Address:" },
   "loginComesFrom": { "message": "The login form comes from:" },
