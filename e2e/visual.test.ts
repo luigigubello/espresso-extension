@@ -16,11 +16,11 @@ async function open(page: Page, host: string, path: string, width: number, heigh
 }
 
 /** Saves the genuine page, which is open, from an extension page. */
-async function saveBrand(popup: Page): Promise<void> {
-  const saved = await popup.evaluate(async () => {
+async function saveBrand(popup: Page, serviceName = 'Contoso Tea'): Promise<void> {
+  const saved = await popup.evaluate(async (serviceName) => {
     const [tab] = await chrome.tabs.query({ url: 'http://login.contoso.test/*' });
-    return chrome.runtime.sendMessage({ type: 'save-reference', tabId: tab!.id, serviceId: null, serviceName: 'Contoso Tea', legitDomains: ['login.contoso.test'] });
-  });
+    return chrome.runtime.sendMessage({ type: 'save-reference', tabId: tab!.id, serviceId: null, serviceName, legitDomains: ['login.contoso.test'] });
+  }, serviceName);
   assert.equal(saved.ok, true, JSON.stringify(saved));
 }
 
@@ -92,6 +92,37 @@ test('a dark copy, a page that only has the logo, and an honest page with the sa
   const services = await worker.evaluate(async () => (await chrome.storage.local.get('services')).services as ProtectedService[]);
   const references = services.find((s) => s.name === 'Contoso Tea')!.references;
   assert.ok(references.length >= 2 && references.every((r) => r.logo), 'the logo is saved with each reference');
+  await page.close();
+  await popup.close();
+});
+
+test('a logo that only its class names is saved, but not in place of one that is called logo', async () => {
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));
+  const brand = String(files.get('/brand.html'));
+  const withIcons = (menu: string, mark: string) =>
+    brand.replace(
+      '<b class="logo">Contoso Tea</b>',
+      `<svg class="${menu}" width="40" height="30" style="display: block; margin-bottom: 40px"><path d="M0 3h40M0 15h40M0 27h40" stroke="#333" stroke-width="6"/></svg>
+       <svg class="${mark}" width="48" height="48"><circle cx="24" cy="24" r="22" fill="#e2561b"/><path d="M14 14h20v20z" fill="#fff"/></svg>`,
+    );
+  files.set('/by-class.html', withIcons('icon icon-menu', 'icon icon-mark-contoso'));
+  files.set('/by-logo.html', withIcons('icon contoso-menu', 'icon logo'));
+  files.set('/unnamed.html', withIcons('icon icon-menu', 'icon icon-mark'));
+
+  const popup = await context.newPage();
+  await popup.goto(new URL('/ui/popup.html', worker.url()).href);
+  const page = await context.newPage();
+  const logos: Array<string | undefined> = [];
+  for (const path of ['by-class.html', 'by-logo.html', 'unnamed.html']) {
+    await open(page, 'login.contoso.test', path, 1280, 800);
+    await saveBrand(popup, path);
+    const services = await worker.evaluate(async () => (await chrome.storage.local.get('services')).services as ProtectedService[]);
+    logos.push(services.find((s) => s.name === path)!.references[0]!.logo);
+  }
+  const [byClass, byLogo, unnamed] = logos;
+  assert.ok(byClass, 'the class names the site');
+  assert.equal(byLogo, byClass, 'the same mark, not the menu');
+  assert.equal(unnamed, undefined);
   await page.close();
   await popup.close();
 });

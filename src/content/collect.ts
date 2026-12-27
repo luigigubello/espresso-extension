@@ -132,15 +132,20 @@ const COMMON_LABEL = /^(www|login|account|accounts|auth|secure|signin|mobile)$/;
  */
 function findLogo(): DOMRect | null {
   const names = location.hostname.split('.').filter((l) => l.length >= 4 && !COMMON_LABEL.test(l));
+  const named = (text: string) => names.some((n) => text.includes(n));
+  // An image with only a class like "icon-github" may be any icon of the site: the last choice.
+  let icon: Element | null = null;
   for (const el of document.querySelectorAll('img, svg, [class*="logo" i], [id*="logo" i]')) {
     // In a button it may be the logo of somebody else.
     if (el.closest('button, [role="button"], input') || !isVisible(el)) continue;
     const near = [el, el.parentElement, el.closest('a')].filter((e) => !!e);
-    const read = (attributes: string[]) => near.flatMap((e) => attributes.map((a) => e.getAttribute(a) ?? '')).join(' ').toLowerCase();
-    const title = read(['alt', 'title', 'aria-label']);
-    if (/logo|wordmark/.test(read(['id', 'class', 'data-testid']) + title) || names.some((n) => title.includes(n))) return el.getBoundingClientRect();
+    const read = (from: Element[], attributes: string[]) =>
+      from.flatMap((e) => attributes.map((a) => e.getAttribute(a) ?? '')).join(' ').toLowerCase();
+    const title = read(near, ['alt', 'title', 'aria-label']);
+    if (/logo|wordmark/.test(read(near, ['id', 'class', 'data-testid']) + title) || named(title)) return el.getBoundingClientRect();
+    if (!icon && el.matches('img, svg') && named(read([el], ['id', 'class', 'data-testid']))) icon = el;
   }
-  return null;
+  return icon?.getBoundingClientRect() ?? null;
 }
 
 /** In the page: the login fields that are on screen now, first its own and then those of its frames. */
