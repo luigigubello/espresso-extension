@@ -192,6 +192,8 @@ async function renderServices(): Promise<void> {
 /** Opens each login page, as wide as a computer and then as a phone, to learn how it looks. */
 async function learnLogins(): Promise<void> {
   const box = $('new-urls') as HTMLTextAreaElement;
+  // A window is about to come to the front, and it needs the user.
+  if (!box.value.trim() || !confirm(t('learnNotice'))) return;
   const failed = await runPages({
     box,
     button: $('learn') as HTMLButtonElement,

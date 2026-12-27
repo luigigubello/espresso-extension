@@ -40,6 +40,13 @@ test('a user who is signed in signs out and approves the login page', async () =
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
   await options.fill('#new-urls', url);
+  // The user is told first, and can say no.
+  options.once('dialog', (d) => void d.dismiss());
+  const [notice] = await Promise.all([options.waitForEvent('dialog'), options.click('#learn')]);
+  assert.match(notice.message(), /Sign out there.*Approve/);
+  assert.equal(await options.isEnabled('#learn'), true);
+  assert.deepEqual(await opened(), []);
+  options.on('dialog', (d) => void d.accept());
   await options.click('#learn');
   const window = await approve('my.library.test'); // too early: this is the account page
   assert.match(await window.innerText('body'), /Welcome back/);
@@ -64,6 +71,7 @@ test('only a click of the user approves, and closing the window is an answer too
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
   await options.fill('#new-urls', `http://shop.test:${portOf()}/plain.html`);
+  options.on('dialog', (d) => void d.accept());
   await options.click('#learn');
   const window = await until('window', async () => context.pages().find((p) => p.url().includes('shop.test')));
   await until('question', () => window.evaluate(() => !!document.querySelector('espresso-approve')));
@@ -85,6 +93,7 @@ test('only a click of the user approves, and closing the window is an answer too
 test('the services are a list, and each one opens with its options', async () => {
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
+  await until('list', async () => (await options.locator('#services summary').count()) >= 7);
   const names = await options.locator('#services summary strong').allInnerTexts();
   for (const name of ['Microsoft', 'Google', 'Netflix', 'Spotify', 'Facebook', 'Instagram', 'TikTok']) assert.ok(names.includes(name), name);
   const card = options.locator('#services .card', { hasText: 'Google' });

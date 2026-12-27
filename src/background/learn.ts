@@ -120,7 +120,7 @@ async function visit(
   return results;
 }
 
-/** An empty window that does not take the focus. */
+/** An empty window. It comes to the front only when it needs the user, see askForLogin(). */
 async function openWindow(address: string, size: { width: number; height: number }): Promise<OpenedPage> {
   const window = await chrome.windows?.create({ url: 'about:blank', type: 'popup', focused: false, ...size }).catch(() => undefined);
   // On Android the page opens in a tab, with the phone layout.
@@ -204,8 +204,7 @@ async function askForLogin({ tabId, windowId, address }: OpenedPage, problem: st
     texts: { title: t('askTitle'), text: t('askText'), problem, approve: t('approve'), reopen: t('reopen') },
   };
   try {
-    // The user may be doing something else: ask for attention without taking the focus.
-    if (windowId !== undefined) await chrome.windows.update(windowId, { drawAttention: true }).catch(() => {});
+    if (windowId !== undefined) await chrome.windows.update(windowId, { focused: true }).catch(() => {});
     while (!approved) {
       if (!(await chrome.tabs.get(tabId).catch(() => null))) throw new Error(t('errClosed'));
       await chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => {}); // the page is loading

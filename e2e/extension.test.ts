@@ -324,6 +324,7 @@ test('login pages added from the settings are learned for computer and phone, th
   const bad = `http://kit.test:${port}/login.html`;
   await options.fill('#new-urls', [`http://login.teabank.test:${port}/two-steps.html`, bad, 'not an address'].join('\n'));
   const pagesBefore = context.pages().length;
+  options.on('dialog', (d) => void d.accept());
   await options.click('#learn');
   await approve('login.teabank.test');
   await approve('kit.test');

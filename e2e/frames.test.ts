@@ -79,6 +79,7 @@ test('an official login in a frame can be learned, is fine elsewhere, and its co
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
   await options.fill('#new-urls', `http://account.fruit.test:${port}/account.html`);
+  options.on('dialog', (d) => void d.accept());
   await options.click('#learn');
   await approve('account.fruit.test');
   await until('result', async () => /[✓✗]/.test(await options.innerText('#learn-log')));
