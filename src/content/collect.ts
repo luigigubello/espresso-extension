@@ -10,6 +10,9 @@ const MAX_INLINE_TOTAL = 2_000_000;
 const NON_JS_TYPES = /json|template|text\/(html|x-template)|importmap|speculationrules/i;
 
 const LOGIN_BUTTON = /\b(sign in|log ?in|next|continue|accedi|avanti|continua|anmelden|connexion|iniciar sesi[oó]n)\b/i;
+/** A longer text is not a button, whatever the page calls it. */
+const MAX_BUTTON = 60;
+const MAX_BUTTONS = 200;
 const IDENTIFIER_FIELD = /e-?mail|user(name)?|login|account|phone|utente/i;
 
 function host(u: string): string | null {
@@ -199,6 +202,18 @@ export function detectLogin(): { hasPasswordField: boolean; hasLoginForm: boolea
   return { hasPasswordField, hasLoginForm };
 }
 
+/** What the buttons say, and the links that look like one ("Log in with Microsoft"). */
+function buttonTexts(): string[] {
+  const clickable = 'button, [role="button"], a';
+  return [...document.querySelectorAll<HTMLElement>(clickable)]
+    // A hidden one is not in the text of the page.
+    .filter((b) => !b.parentElement?.closest(clickable) && isVisible(b))
+    .slice(0, MAX_BUTTONS)
+    .map((b) => ({ text: normalizeText(b.innerText ?? ''), link: b.matches('a:not([role="button"])') }))
+    .filter(({ text, link }) => text && text.length <= MAX_BUTTON && (!link || LOGIN_BUTTON.test(text)))
+    .map(({ text }) => text);
+}
+
 const MAX_CACHED_SCRIPTS = 6;
 const MAX_CACHED_TOTAL = 1_500_000;
 
@@ -272,6 +287,9 @@ export async function collectSignals(includeScripts: boolean): Promise<PageSigna
     !!document.querySelector('.cf-turnstile, [data-sitekey][class*="turnstile"]') ||
     looksLikeTurnstile([...externalScriptUrls, ...iframeSrcs], '');
 
+  // innerText is the *rendered* text: it defeats keywords split across tags.
+  const text = normalizeText(document.body?.innerText ?? '');
+
   return {
     url: location.href,
     title: document.title.slice(0, 300),
@@ -279,8 +297,9 @@ export async function collectSignals(includeScripts: boolean): Promise<PageSigna
     hasLoginForm,
     formActionHosts,
     resourceHosts,
-    // innerText is the *rendered* text: it defeats keywords split across tags.
-    text: normalizeText(document.body?.innerText ?? '').slice(0, MAX_TEXT),
+    text: text.slice(0, MAX_TEXT),
+    // In a text that is cut, a button may be missing.
+    buttons: text.length > MAX_TEXT ? [] : buttonTexts(),
     inlineScripts,
     externalScriptUrls: includeScripts ? externalScriptUrls : [],
     cachedScripts: includeScripts ? await readCachedScripts(externalScriptUrls) : [],

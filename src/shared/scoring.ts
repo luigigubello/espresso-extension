@@ -1,7 +1,7 @@
 // Turns raw signals into findings and a verdict. Pure, so it is unit tested.
 
 import { SHORTENERS } from './defaults.ts';
-import { findKeywords, findPhrases } from './heuristics.ts';
+import { findKeywords, findKeywordsOutside, findPhrases } from './heuristics.ts';
 import { PHISHING_PHRASES } from './defaults.ts';
 import { findLookalike, hostnameOf, isIpAddress, matchesAny, matchesDomain } from './hostname.ts';
 import { days, months, t, warningTexts } from './i18n.ts';
@@ -165,8 +165,8 @@ export function evaluate(input: AnalysisInput): Verdict {
         if (assets[0]) {
           add(`brand.assets.${s.id}`, 'high', 35, t('fAssets', s.name), t('fAssetsDetails', s.name, assets[0]));
         }
-        const kw = findKeywords(s.titleOnly ? page.title : `${page.title} ${page.text}`, s.brandKeywords);
-        // Only once: "Continue with Google, Apple, Facebook" is on many honest pages.
+        const kw = [...findKeywords(page.title, s.brandKeywords), ...(s.titleOnly ? [] : findKeywordsOutside(page.text, page.buttons, s.brandKeywords))];
+        // Only once: an honest page may name many of them.
         if (kw.length && !mentioned) add(`brand.text.${s.id}`, 'medium', 15, t('fBrand', s.name), t('fBrandDetails', s.name));
         mentioned ||= kw.length > 0;
       }
@@ -193,7 +193,7 @@ export function evaluate(input: AnalysisInput): Verdict {
     const pct = Math.round(similarity * 100);
     if (look === 'same') add('visual.match', 'critical', LOOK_WEIGHT.same, t('fVisual', name), t('fVisualDetails', name, pct));
     if (look === 'recoloured') add('visual.recoloured', 'high', LOOK_WEIGHT.recoloured, t('fRecoloured', name), t('fRecolouredDetails', name));
-    if (look === 'form') add('visual.form', 'low', LOOK_WEIGHT.form, t('fForm', name), t('fFormDetails', name, pct));
+    if (look === 'form') add('visual.form', 'info', LOOK_WEIGHT.form, t('fForm', name), t('fFormDetails', name, pct));
     if (logo) add('visual.logo', 'high', LOGO_WEIGHT, t('fLogo', name), t('fLogoDetails', name));
   }
 

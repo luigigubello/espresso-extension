@@ -183,3 +183,29 @@ test('the popup can take the trust back', async () => {
   await until('banner', () => hasBanner(page));
   await page.close();
 });
+
+test('the name of a service counts in a heading, not in the button to log in with it', async () => {
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));
+  const login = (extra: string) => `<!doctype html><title>Boards</title><h1>Log in to Boards</h1>${extra}
+    <form><input type="email"><input type="password"><button>Log in</button></form>
+    <button><svg width="16" height="16"></svg> Microsoft</button>
+    <div role="button"><span>Continue with</span> <span>Microsoft</span></div>
+    <a href="/sso">Log in with Microsoft</a>`;
+  const pages = {
+    honest: '',
+    heading: '<h2>Microsoft</h2>',
+    // Neither a button that nobody sees nor one as large as the page can hide the heading.
+    hidden: '<h2>Microsoft</h2><button style="display: none">Microsoft</button>',
+    large: `<div role="button"><h2>Microsoft</h2><p>${'Your documents are waiting for you. '.repeat(4)}</p></div>`,
+    link: '<a href="/about">Microsoft</a>',
+  };
+  const page = await context.newPage();
+  for (const [name, extra] of Object.entries(pages)) {
+    files.set(`/sso-${name}.html`, login(extra));
+    const url = `http://${name}.test:${portOf()}/sso-${name}.html`;
+    await page.goto(url);
+    const named = (await verdictFor(url)).findings.some((f) => f.id === 'brand.text.microsoft');
+    assert.equal(named, name !== 'honest', name);
+  }
+  await page.close();
+});

@@ -27,7 +27,8 @@ export interface VisualMatch {
   logo: boolean;
 }
 
-export const LOOK_WEIGHT = { same: 70, recoloured: 45, form: 15 };
+/** With another logo above it, a form says nothing: it is only told in the advanced view. */
+export const LOOK_WEIGHT = { same: 70, recoloured: 45, form: 0 };
 export const LOGO_WEIGHT = 40;
 
 // The genuine logins of 42 other sites reach 0.92 in shape, 0.83 in its weakest
@@ -85,7 +86,7 @@ export function weightOf(match: VisualMatch): number {
 
 /** The service that these logins imitate most, if any. */
 export function bestVisualMatch(looks: readonly Look[], services: readonly ProtectedService[], threshold: number): VisualMatch | null {
-  const all = looks.flatMap((look) => services.map((s) => compare(look, s, threshold))).filter((m) => weightOf(m) > 0);
+  const all = looks.flatMap((look) => services.map((s) => compare(look, s, threshold))).filter((m) => m.look || m.logo);
   return all.sort((a, b) => weightOf(b) - weightOf(a) || b.similarity - a.similarity)[0] ?? null;
 }
 

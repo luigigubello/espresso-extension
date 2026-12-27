@@ -11,6 +11,7 @@ const signals = (over: Partial<PageSignals>): PageSignals => ({
   formActionHosts: [],
   resourceHosts: [],
   text: '',
+  buttons: [],
   inlineScripts: [],
   externalScriptUrls: [],
   cachedScripts: [],

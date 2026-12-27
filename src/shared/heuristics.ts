@@ -25,6 +25,17 @@ export function findKeywords(text: string, keywords: readonly string[]): string[
   return keywords.filter((k) => new RegExp(`(^|[^a-z0-9])${escapeRegExp(k)}([^a-z0-9]|$)`).test(t));
 }
 
+/**
+ * Keywords that a text uses outside its buttons: "Continue with Microsoft" is
+ * on honest pages. Each button takes away one use of its own words, so a name
+ * that is also in a heading is still found.
+ */
+export function findKeywordsOutside(text: string, buttons: readonly string[], keywords: readonly string[]): string[] {
+  let t = normalizeText(text);
+  for (const b of buttons) if (findKeywords(b, keywords).length) t = t.replace(b, () => ' | ');
+  return findKeywords(t, keywords);
+}
+
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
