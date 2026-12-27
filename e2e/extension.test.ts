@@ -21,7 +21,7 @@ test('a phishing-like login page is flagged, and the page cannot get rid of the 
   const verdict = await verdictFor(`${base}/login.html`);
   assert.equal(verdict.level, 'dangerous');
   const ids = verdict.findings.map((f) => f.id);
-  for (const id of ['brand.assets.microsoft', 'brand.text.microsoft', 'js.anti-bot', 'js.exfil-chat', 'page.turnstile-login']) {
+  for (const id of ['brand.assets.microsoft', 'brand.text.microsoft', 'js.cloaking', 'page.turnstile-login']) {
     assert.ok(ids.includes(id), `missing ${id} in ${ids.join(', ')}`);
   }
 
@@ -151,7 +151,7 @@ test('local only mode still reads same-origin scripts, from the cache', async ()
   const page = await context.newPage();
   await page.goto(`${base}/clean.html`);
   const verdict = await verdictFor(`${base}/clean.html`);
-  assert.ok(verdict.findings.some((f) => f.id === 'js.anti-bot'), JSON.stringify(verdict.findings));
+  assert.ok(verdict.findings.some((f) => f.id === 'js.cloaking'), JSON.stringify(verdict.findings));
   assert.ok((hits.get('/same.js') ?? 0) <= 1);
   await page.close();
 });

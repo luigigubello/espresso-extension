@@ -16,7 +16,7 @@ test('an Italian browser gets warnings, popup and settings in Italian', async ()
   await until('banner', () => hasBanner(page));
   for (const label of ['Lascia la pagina', 'Chiudi avviso', 'Falso allarme?']) await bannerButton(page, label);
   const verdict = await verdictFor(url);
-  assert.ok(verdict.findings.some((f) => f.plain.startsWith('La pagina può inviare quello che scrivi')), JSON.stringify(verdict.findings));
+  assert.ok(verdict.findings.some((f) => f.plain.startsWith('Questa pagina si nasconde')), JSON.stringify(verdict.findings));
   await page.focus('input[type=password]');
   await until('question', () => page.evaluate(() => !!document.querySelector('espresso-question')));
   await bannerButton(page, 'Scrivila comunque');
@@ -67,7 +67,7 @@ test('the user can choose a language that is not the one of the browser', async 
     const tab = (await chrome.tabs.query({})).find((x) => x.url === url);
     await chrome.runtime.sendMessage({ type: 'reanalyze', tabId: tab!.id });
   }, url);
-  const inEnglish = async () => (await verdictFor(url)).findings.some((f) => /^The page can send what you type/.test(f.plain));
+  const inEnglish = async () => (await verdictFor(url)).findings.some((f) => /^This page hides from the tools/.test(f.plain));
   await until('findings in English', inEnglish);
   await until('banner in English', () => bannerButton(page, 'Leave this page').catch(() => null));
 

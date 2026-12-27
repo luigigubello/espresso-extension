@@ -76,7 +76,8 @@ export interface ScriptReport {
   decoders: number;
   longestLine: number;
   base64Blobs: number;
-  antiBot: string[];
+  /** It looks for robots and sends them away from the page. */
+  cloaking: boolean;
   exfiltration: string[];
   antiDebug: number;
   /** 0..1, how much this looks like obfuscated code. */

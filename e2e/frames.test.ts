@@ -24,7 +24,7 @@ test('a login inside a frame is analysed together with the page', async () => {
   assert.equal(verdict.frameHost, 'kit.test');
   assert.equal(verdict.level, 'dangerous');
   const ids = verdict.findings.map((f) => f.id);
-  for (const id of ['page.login-frame', 'brand.assets.microsoft', 'js.exfil-chat']) assert.ok(ids.includes(id), `missing ${id} in ${ids.join(', ')}`);
+  for (const id of ['page.login-frame', 'brand.assets.microsoft', 'js.cloaking']) assert.ok(ids.includes(id), `missing ${id} in ${ids.join(', ')}`);
   await until('banner', () => hasBanner(page));
   const inFrame = await page.frames()[1]!.evaluate(() => !!document.querySelector('espresso-warning'));
   assert.equal(inFrame, false, 'the banner belongs to the page');
