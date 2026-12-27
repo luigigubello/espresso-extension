@@ -9,9 +9,10 @@ import { addHosts, addService, serviceNameFor } from '../shared/services.ts';
 import { clearTab, editServices, getLoginFrameIds, getServices, getVerdict } from '../shared/storage.ts';
 import { encode } from '../shared/fingerprint.ts';
 import type { ProtectedService, Sample, Verdict } from '../shared/types.ts';
+import { closestService, logoSimilarityOf, serviceSimilarity } from '../shared/visual.ts';
 import { suffixInfo } from './lists.ts';
 import { loginFrames } from './frames.ts';
-import { bestVisualMatch, captureLogins, locateLogins, newReference, serviceSimilarity, type CaptureResult } from './screenshot.ts';
+import { captureLogins, locateLogins, newReference, type CaptureResult } from './screenshot.ts';
 
 /** Room for both layouts of both steps, in a few versions (language, theme). */
 const MAX_REFERENCES_PER_SERVICE = 12;
@@ -34,15 +35,18 @@ export const asUnknown = new Set<number>();
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+function isKnown({ print, logo }: CaptureResult, service: ProtectedService): boolean {
+  return serviceSimilarity(print, service) >= ALREADY_KNOWN && (!logo || logoSimilarityOf([logo], service) >= ALREADY_KNOWN);
+}
+
 function addCapture(service: ProtectedService, capture: CaptureResult, url: string): void {
-  if (serviceSimilarity(capture.print, service) >= ALREADY_KNOWN) return;
+  if (isKnown(capture, service)) return;
   service.references = [...service.references, newReference(capture, url)].slice(-MAX_REFERENCES_PER_SERVICE);
 }
 
 /** Called on every visit to an official login page, so it also learns the password step. */
 export async function enroll(capture: CaptureResult, url: string, legit: readonly ProtectedService[]): Promise<void> {
-  const isNew = (s: ProtectedService) => serviceSimilarity(capture.print, s) < ALREADY_KNOWN;
-  if (!legit.some(isNew)) return;
+  if (legit.every((s) => isKnown(capture, s))) return;
   const ids = new Set(legit.map((s) => s.id));
   await editServices((services) => {
     for (const s of services) if (ids.has(s.id)) addCapture(s, capture, url);
@@ -271,7 +275,6 @@ async function measure(page: OpenedPage): Promise<{ sample: Sample }> {
   const verdict = await waitForVerdict(page.tabId, MEASURE_TIMEOUT);
   if (verdict.pending) throw new Error(t('errLookups'));
   const others = (await getServices()).filter((s) => !matchesAny(verdict.hostname, s.legitDomains));
-  const closest = bestVisualMatch(capture.print, others, 0);
   const { origin, pathname } = new URL(verdict.url);
   return {
     sample: {
@@ -281,7 +284,7 @@ async function measure(page: OpenedPage): Promise<{ sample: Sample }> {
       score: verdict.score,
       level: verdict.level,
       findings: verdict.findings.map(({ id, weight }) => ({ id, weight })),
-      closest: closest && { service: closest.serviceName, similarity: closest.similarity },
+      closest: closestService(capture.print, others),
       print: encode(capture.print),
     },
   };

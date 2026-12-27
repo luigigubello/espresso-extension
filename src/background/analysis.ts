@@ -2,7 +2,7 @@ import { mergeSignals, trustKey } from '../shared/frames.ts';
 import { hostnameOf } from '../shared/hostname.ts';
 import { analyzeScript } from '../shared/heuristics.ts';
 import type { TabMessage } from '../shared/messages.ts';
-import { evaluate, isLoginLike, legitServicesFor, type AnalysisInput, type FrameInfo, type VisualMatch } from '../shared/scoring.ts';
+import { evaluate, isLoginLike, legitServicesFor, type AnalysisInput, type FrameInfo } from '../shared/scoring.ts';
 import {
   getLoginFrameIds,
   getNavigation,
@@ -12,12 +12,13 @@ import {
   setVerdict,
 } from '../shared/storage.ts';
 import type { DomainInfo, PageSignals, ScriptReport, Settings, Verdict } from '../shared/types.ts';
+import { bestVisualMatch, type VisualMatch } from '../shared/visual.ts';
 import { domainInfo } from './domain.ts';
 import { loginFrames } from './frames.ts';
 import { asUnknown, enroll } from './learn.ts';
 import { isAllowlisted, suffixInfo } from './lists.ts';
 import { fetchText } from './net.ts';
-import { bestVisualMatch, captureLogins } from './screenshot.ts';
+import { captureLogins } from './screenshot.ts';
 
 const MAX_EXTERNAL_SCRIPTS = 18; // 6 for each of the first documents, see mergeSignals()
 const queue = new Map<number, Promise<unknown>>();
@@ -109,10 +110,7 @@ async function analyzeLocally(tabId: number, signals: PageSignals): Promise<Anal
       const own = captures.find((c) => !frames.some((f) => f.foreign && f.frameId === c.frameId));
       if (own) await enroll(own, url, legit);
     } else {
-      for (const c of captures) {
-        const match = bestVisualMatch(c.print, services, settings.visualThreshold);
-        if (match && match.similarity > (visual?.similarity ?? 0)) visual = match;
-      }
+      visual = bestVisualMatch(captures, services, settings.visualThreshold);
     }
   }
 

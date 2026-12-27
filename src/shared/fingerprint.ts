@@ -48,18 +48,18 @@ export function fingerprint(rgba: Uint8ClampedArray | Uint8Array): Int8Array {
   return Int8Array.from(blur(grid), (v) => Math.round(Math.sign(v) * Math.sqrt(Math.min(1, Math.abs(v))) * 127));
 }
 
-/** Similarity in [0,1], tolerating a small misalignment. */
-export function similarity(a: Int8Array, b: Int8Array): number {
-  const norm = Math.sqrt(energy(a) * energy(b));
+/** Similarity in [0,1], tolerating a small misalignment. `from` and `to` are rows of the grid. */
+export function similarity(a: Int8Array, b: Int8Array, from = 0, to = GRID_H): number {
+  const norm = Math.sqrt(energy(a, from, to) * energy(b, from, to));
   if (!norm) return 0;
   let best = 0;
   for (let dy = -MAX_SHIFT; dy <= MAX_SHIFT; dy++) {
     for (let dx = -MAX_SHIFT; dx <= MAX_SHIFT; dx++) {
       let dot = 0;
-      for (let c = 0; c < CHANNELS; c++) {
-        for (let y = Math.max(0, dy); y < GRID_H + Math.min(0, dy); y++) {
+      for (let c = 0; c < a.length; c += CELLS) {
+        for (let y = from + Math.max(0, dy); y < to + Math.min(0, dy); y++) {
           for (let x = Math.max(0, dx); x < GRID_W + Math.min(0, dx); x++) {
-            dot += a[c * CELLS + y * GRID_W + x]! * b[c * CELLS + (y - dy) * GRID_W + x - dx]!;
+            dot += a[c + y * GRID_W + x]! * b[c + (y - dy) * GRID_W + x - dx]!;
           }
         }
       }
@@ -69,6 +69,19 @@ export function similarity(a: Int8Array, b: Int8Array): number {
   return best / norm;
 }
 
+/** The parts above and below this row are compared on their own: the logo with the title, and the form. */
+const FORM_ROW = 20;
+
+/** Similarity of the part that is less alike. Many logins have the same form under another logo. */
+export function weakestPart(a: Int8Array, b: Int8Array): number {
+  return Math.min(similarity(a, b, 0, FORM_ROW), similarity(a, b, FORM_ROW));
+}
+
+/** Where something is drawn, whatever its colour: the same for a dark copy of a light page. */
+export function shapeOf(print: Int8Array): Int8Array {
+  return Int8Array.from({ length: CELLS }, (_, i) => Math.max(Math.abs(print[i]!), Math.abs(print[CELLS + i]!), Math.abs(print[2 * CELLS + i]!)));
+}
+
 export function encode(print: Int8Array): string {
   let s = '';
   for (const v of print) s += String.fromCharCode(v & 0xff);
@@ -76,11 +89,11 @@ export function encode(print: Int8Array): string {
 }
 
 /** Returns null for anything that is not a fingerprint, e.g. from an older version. */
-export function decode(text: unknown): Int8Array | null {
+export function decode(text: unknown, length = CELLS * CHANNELS): Int8Array | null {
   if (typeof text !== 'string') return null;
   try {
     const s = atob(text);
-    return s.length === CELLS * CHANNELS ? Int8Array.from(s, (c) => c.charCodeAt(0)) : null;
+    return s.length === length ? Int8Array.from(s, (c) => c.charCodeAt(0)) : null;
   } catch {
     return null;
   }
@@ -90,9 +103,11 @@ function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
-function energy(v: Int8Array): number {
+function energy(v: Int8Array, from: number, to: number): number {
   let e = 0;
-  for (const x of v) e += x * x;
+  for (let c = 0; c < v.length; c += CELLS) {
+    for (let i = c + from * GRID_W; i < c + to * GRID_W; i++) e += v[i]! ** 2;
+  }
   return e;
 }
 

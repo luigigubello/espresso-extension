@@ -230,5 +230,11 @@
   "fAntiDebug": { "message": "La pagina cerca di impedire che qualcuno la esamini." },
   "fAntiDebugDetails": { "message": "Cerca di bloccare gli strumenti per sviluppatori." },
   "fVisual": { "message": "Questa pagina somiglia al login di $1, ma questo non è un sito di $1." },
-  "fVisualDetails": { "message": "Somiglia alla pagina di login di $1 (al $2%), ma questo non è un dominio di $1." }
+  "fVisualDetails": { "message": "Somiglia alla pagina di login di $1 (al $2%), ma questo non è un dominio di $1." },
+  "fRecoloured": { "message": "Questa pagina è disposta come il login di $1, con altri colori, ma questo non è un sito di $1." },
+  "fRecolouredDetails": { "message": "Stessa disposizione della pagina di login di $1 con colori diversi, su un dominio non di $1." },
+  "fForm": { "message": "Il modulo di questa pagina somiglia a quello di $1." },
+  "fFormDetails": { "message": "Il modulo somiglia alla pagina di login di $1 (al $2%), la parte con il logo no. Succede a molti login onesti." },
+  "fLogo": { "message": "Questa pagina mostra il logo di $1, ma questo non è un sito di $1." },
+  "fLogoDetails": { "message": "Un marchio sopra il campo di login somiglia al logo di $1, su un dominio non di $1." }
 }

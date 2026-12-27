@@ -1,0 +1,97 @@
+// How a login looks: copies of a page that the user saved, and honest pages.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Page } from 'playwright-core';
+import type { ProtectedService, Verdict } from '../src/shared/types.ts';
+import { base, context, files, hasBanner, until, verdictFor, worker } from './browser.ts';
+
+async function open(page: Page, host: string, path: string, width: number, height: number): Promise<Verdict> {
+  const url = `http://${host}:${new URL(base).port}/${path}`;
+  await page.setViewportSize({ width, height });
+  await page.goto('about:blank');
+  await page.goto(url);
+  await page.bringToFront();
+  return verdictFor(url);
+}
+
+/** Saves the genuine page, which is open, from an extension page. */
+async function saveBrand(popup: Page): Promise<void> {
+  const saved = await popup.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'http://login.contoso.test/*' });
+    return chrome.runtime.sendMessage({ type: 'save-reference', tabId: tab!.id, serviceId: null, serviceName: 'Contoso Tea', legitDomains: ['login.contoso.test'] });
+  });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+}
+
+test('a login saved on desktop is recognised on another site, on desktop and phone', async () => {
+  const port = new URL(base).port;
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));
+  const popup = await context.newPage();
+  await popup.goto(new URL('/ui/popup.html', worker.url()).href);
+  const page = await context.newPage();
+  await open(page, 'login.contoso.test', 'brand.html', 1280, 800);
+  await saveBrand(popup);
+
+  const visual = (v: Verdict) => v.findings.find((f) => f.id === 'visual.match');
+  // A different host for each size, because verdictFor() waits by URL.
+  for (const [i, [width, height]] of ([[1280, 800], [1600, 900], [390, 844], [360, 640]] as const).entries()) {
+    const clone = await open(page, `clone${i}.test`, 'brand.html', width, height);
+    assert.ok(visual(clone), `clone not recognised at ${width}x${height}`);
+    assert.equal(clone.level, 'dangerous');
+    await until('banner', () => hasBanner(page));
+    const other = await open(page, `library${i}.test`, 'other.html', width, height);
+    assert.equal(visual(other), undefined, `unrelated login matched at ${width}x${height}`);
+    assert.notEqual(other.level, 'dangerous');
+  }
+
+  // Analysing again with the banner on screen must give the same result.
+  await open(page, 'clone-again.test', 'brand.html', 390, 844);
+  await until('banner', () => hasBanner(page));
+  const before = (await verdictFor(`http://clone-again.test:${port}/brand.html`)).analyzedAt;
+  await popup.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'http://clone-again.test/*' });
+    await chrome.runtime.sendMessage({ type: 'reanalyze', tabId: tab!.id });
+  });
+  const again = await until('second analysis', async () => {
+    const v = await verdictFor(`http://clone-again.test:${port}/brand.html`);
+    return v.analyzedAt > before && v;
+  });
+  assert.ok(visual(again), 'the banner hid the page from the second screenshot');
+  await page.close();
+  await popup.close();
+});
+
+test('a dark copy, a page that only has the logo, and an honest page with the same form', async () => {
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));
+  const brand = String(files.get('/brand.html'));
+  files.set('/dark.html', brand.replace('<style>', '<style>html { filter: invert(1) hue-rotate(180deg); }'));
+  files.set(
+    '/logo.html',
+    brand
+      .replace('</style>', 'main { width: 700px; } h2 { font-size: 34px; margin: 90px 0; } button { width: 100%; background: #111; } @media (max-width: 600px) { main { width: 100%; } }</style>')
+      .replace('Sign in</h2>', 'Your document is ready</h2>'),
+  );
+  files.set('/honest.html', brand.replace('#e2561b', '#1b7fe2; border-radius: 0; margin-left: 180px').replace('Contoso Tea', 'Zoo').replace('<h2>Sign in</h2>', '<h2 style="text-align: right">Members area</h2>'));
+
+  const popup = await context.newPage();
+  await popup.goto(new URL('/ui/popup.html', worker.url()).href);
+  const page = await context.newPage();
+  const found = (v: Verdict) => v.findings.map((f) => f.id).filter((id) => id.startsWith('visual.'));
+  for (const [name, width, height] of [['computer', 1280, 800], ['phone', 390, 844]] as const) {
+    await open(page, 'login.contoso.test', 'brand.html', width, height);
+    await saveBrand(popup);
+    assert.deepEqual(found(await open(page, `dark-${name}.test`, 'dark.html', width, height)), ['visual.recoloured'], name);
+    const logo = await open(page, `logo-${name}.test`, 'logo.html', width, height);
+    assert.deepEqual(found(logo), ['visual.logo'], name);
+    assert.equal(logo.level, 'suspicious');
+    const honest = await open(page, `honest-${name}.test`, 'honest.html', width, height);
+    assert.ok(!found(honest).some((id) => id !== 'visual.form'), `${name}: ${found(honest)}`);
+    assert.equal(honest.level, 'unknown');
+  }
+  const services = await worker.evaluate(async () => (await chrome.storage.local.get('services')).services as ProtectedService[]);
+  const references = services.find((s) => s.name === 'Contoso Tea')!.references;
+  assert.ok(references.length >= 2 && references.every((r) => r.logo), 'the logo is saved with each reference');
+  await page.close();
+  await popup.close();
+});
