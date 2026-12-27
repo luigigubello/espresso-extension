@@ -130,6 +130,16 @@ test('hiding from scanners counts on a login page, and is not enough for a warni
   assert.deepEqual(run({}), ['safe', 0]);
 });
 
+test('obfuscated code counts once, only on a login page, and is not enough for a warning', () => {
+  const scripts = [analyzeScript('eval(atob("YQ=="))'), analyzeScript('eval(atob("Yg=="))')];
+  const run = (over: Partial<PageSignals>) => {
+    const v = evaluate(input({ page: signals(over), scripts }));
+    return [v.level, v.score];
+  };
+  assert.deepEqual(run({ hasPasswordField: true }), ['unknown', 20]);
+  assert.deepEqual(run({}), ['safe', 0]);
+});
+
 test('the official Microsoft login is safe even if it loads Microsoft assets', () => {
   const v = evaluate(
     input({

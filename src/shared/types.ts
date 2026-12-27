@@ -67,21 +67,12 @@ export interface PageSignals {
 }
 
 export interface ScriptReport {
-  source: string;
-  length: number;
-  entropy: number;
-  obfuscatorIdentifiers: number;
-  hexEscapes: number;
-  evalLike: number;
-  decoders: number;
-  longestLine: number;
-  base64Blobs: number;
+  /** Its code is made unreadable, or it decodes a text and runs it. */
+  obfuscated: boolean;
   /** It looks for robots and sends them away from the page. */
   cloaking: boolean;
   exfiltration: string[];
   antiDebug: number;
-  /** 0..1, how much this looks like obfuscated code. */
-  obfuscationScore: number;
 }
 
 export interface VisualReference {
