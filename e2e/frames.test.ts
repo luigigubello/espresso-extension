@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bannerButton, base, context, files, FIXTURES, hasBanner, until, verdictFor, worker } from './browser.ts';
+import { approve, bannerButton, base, context, files, FIXTURES, hasBanner, until, verdictFor, worker } from './browser.ts';
 
 /** A page of its own site that shows another one in a frame. */
 const framePage = (src: string, extra = '') =>
@@ -80,6 +80,7 @@ test('an official login in a frame can be learned, is fine elsewhere, and its co
   await options.goto(new URL('/ui/options.html', worker.url()).href);
   await options.fill('#new-urls', `http://account.fruit.test:${port}/account.html`);
   await options.click('#learn');
+  await approve('account.fruit.test');
   await until('result', async () => /[✓✗]/.test(await options.innerText('#learn-log')));
   await until('end', () => options.isEnabled('#learn'));
   const service = await worker.evaluate(async () => {

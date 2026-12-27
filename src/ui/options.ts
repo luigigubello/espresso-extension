@@ -9,8 +9,10 @@ import {
   saveSettings,
   stopTrusting,
 } from '../shared/storage.ts';
+import { LOGIN_PAGES } from '../shared/defaults.ts';
+import { builtinReferences } from '../shared/references.ts';
 import { readTrustedSites } from '../shared/trust.ts';
-import type { ProtectedService, Settings, VisualReference } from '../shared/types.ts';
+import type { ProtectedService, Settings } from '../shared/types.ts';
 import { initCalibration } from './calibrate.ts';
 import { $, el, initPage } from './common.ts';
 import { initLanguage } from './language.ts';
@@ -54,7 +56,7 @@ async function storeSettings(): Promise<void> {
 /** True while a service has changes that were not saved. */
 let editing = false;
 
-function serviceCard(svc: ProtectedService): HTMLElement {
+function editorOf(svc: ProtectedService): Array<Node | string> {
   const name = el('input');
   name.type = 'text';
   name.maxLength = 60;
@@ -99,45 +101,76 @@ function serviceCard(svc: ProtectedService): HTMLElement {
     });
     await renderServices();
   });
-  const row = el('div', { className: 'row' }, save);
+  const row = el('div', { className: 'row' }, save, learnButton(svc));
   if (!svc.builtin) row.append(removeButton(svc));
 
-  return el(
-    'div',
-    { className: 'card editor' },
-    el(
-      'div',
-      {},
-      el('h3', { textContent: svc.name }),
-      el('span', { className: 'muted', textContent: t(svc.builtin ? 'referencesBuiltin' : 'referencesSaved', svc.references.length) }),
-    ),
+  return [
     svc.builtin ? '' : el('label', { textContent: t('name') }),
     svc.builtin ? '' : name,
     el('label', { textContent: t('loginHosts') }),
     domains,
     el('label', { textContent: t('brandKeywords') }),
     keywords,
+    el('span', { className: 'muted', textContent: t(builtinReferences(svc).length ? 'referencesBuiltin' : 'referencesSaved', svc.references.length) }),
     svc.references.length ? refs : el('p', { className: 'muted', textContent: t('noReferences') }),
     row,
-  );
+  ];
 }
 
-/** The simple view: what is protected and what is still missing. */
-function simpleCard(svc: ProtectedService): HTMLElement {
-  const has = (match: (r: VisualReference) => boolean) => svc.references.some(match);
-  const known: Array<[string, boolean]> = [
-    [t('computer'), svc.builtin || has((r) => !r.passwordStep && r.viewport.width >= 600)],
-    [t('phone'), svc.builtin || has((r) => !r.passwordStep && r.viewport.width < 600)],
-    [t('passwordPage'), has((r) => !!r.passwordStep)],
+/** The simple view: where this login is official, and nothing to break. */
+function summaryOf(svc: ProtectedService): Array<Node | string> {
+  const row = el('div', { className: 'row' }, learnButton(svc));
+  if (!svc.builtin) row.append(removeButton(svc));
+  return [
+    el('p', { textContent: t('officialPages') }),
+    el('ul', { className: 'hosts' }, ...svc.legitDomains.map((d) => el('li', {}, el('code', { textContent: d })))),
+    looks(svc).some(([, ok]) => ok) ? '' : el('p', { className: 'muted', textContent: t('notLearned') }),
+    row,
   ];
+}
+
+/** Which pages of the login Espresso can recognise by their look. */
+function looks(svc: ProtectedService): Array<[string, boolean]> {
+  const all = [...builtinReferences(svc), ...svc.references];
+  return [
+    [t('computer'), all.some((r) => !isPasswordStep(r) && r.viewport.width >= 600)],
+    [t('phone'), all.some((r) => !isPasswordStep(r) && r.viewport.width < 600)],
+  ];
+}
+
+function isPasswordStep(r: object): boolean {
+  return 'passwordStep' in r && !!r.passwordStep;
+}
+
+/** Services left open, to keep them so when the list is drawn again. */
+const opened = new Set<string>();
+
+function serviceCard(svc: ProtectedService): HTMLElement {
+  const chips = looks(svc).map(([label, ok]) => el('span', { className: ok ? 'chip' : 'chip missing', textContent: `${ok ? '✓' : '○'} ${label}` }));
+  if (svc.references.some(isPasswordStep)) chips.push(el('span', { className: 'chip', textContent: `✓ ${t('passwordPage')}` }));
+  const advanced = document.body.classList.contains('advanced');
   const card = el(
-    'div',
+    'details',
     { className: 'card service' },
-    el('div', {}, el('strong', { textContent: svc.name }), el('div', { className: 'muted', textContent: svc.legitDomains.slice(0, 3).join(', ') + (svc.legitDomains.length > 3 ? '…' : '') })),
-    el('div', { className: 'chips' }, ...known.filter(([, ok]) => ok).map(([label]) => el('span', { className: 'chip', textContent: `✓ ${label}` }))),
+    el('summary', {}, el('strong', { textContent: svc.name }), el('span', { className: 'chips' }, ...chips)),
+    el('div', { className: advanced ? 'stack editor' : 'stack' }, ...(advanced ? editorOf(svc) : summaryOf(svc))),
   );
-  if (!svc.builtin) card.append(removeButton(svc));
+  card.open = opened.has(svc.id);
+  card.addEventListener('toggle', () => void (card.open ? opened.add(svc.id) : opened.delete(svc.id)));
   return card;
+}
+
+function learnButton(svc: ProtectedService): HTMLElement {
+  const learn = el('button', { className: 'secondary', textContent: t('learnLook') });
+  learn.addEventListener('click', () => {
+    const start = $('learn') as HTMLButtonElement;
+    if (start.disabled) return; // busy with other pages
+    const known = svc.references.find((r) => !r.passwordStep)?.sourceUrl;
+    ($('new-urls') as HTMLTextAreaElement).value = LOGIN_PAGES[svc.id] ?? known ?? `https://${svc.legitDomains[0] ?? ''}/`;
+    $('add').scrollIntoView();
+    start.click();
+  });
+  return learn;
 }
 
 function removeButton(svc: ProtectedService): HTMLElement {
@@ -153,18 +186,19 @@ function removeButton(svc: ProtectedService): HTMLElement {
 async function renderServices(): Promise<void> {
   const services = await getServices();
   editing = false;
-  $('services').replaceChildren(...services.map(document.body.classList.contains('advanced') ? serviceCard : simpleCard));
+  $('services').replaceChildren(...services.map(serviceCard));
 }
 
-/** Opens each login page twice, as wide as a computer and as a phone, to learn how it looks. */
+/** Opens each login page, as wide as a computer and then as a phone, to learn how it looks. */
 async function learnLogins(): Promise<void> {
   const box = $('new-urls') as HTMLTextAreaElement;
   const failed = await runPages({
     box,
     button: $('learn') as HTMLButtonElement,
     log: $('learn-log'),
-    request: (url, phone) => ({ type: 'learn-login', url, phone }),
-    describe: (done) => t('savedAs', done[0]!.response.message ?? '', layouts(done)),
+    progress: t('waitingApproval'),
+    request: (url, layouts) => ({ type: 'learn-login', url, layouts }),
+    describe: (done) => t('savedAs', done[0]!.name ?? '', layouts(done)),
   });
   box.value = failed.join('\n'); // ready to try again
   if (!editing) await renderServices();

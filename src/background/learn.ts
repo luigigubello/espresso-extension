@@ -2,10 +2,11 @@
 // user saves the current page, and by itself when the user signs in as usual.
 
 import { hostnameOf, matchesAny } from '../shared/hostname.ts';
-import { t } from '../shared/i18n.ts';
+import { errorText, t } from '../shared/i18n.ts';
+import type { Layout, LayoutResult, TabMessage } from '../shared/messages.ts';
 import { legitServicesFor } from '../shared/scoring.ts';
 import { addHosts, addService, serviceNameFor } from '../shared/services.ts';
-import { editServices, getLoginFrameIds, getServices, getVerdict } from '../shared/storage.ts';
+import { clearTab, editServices, getLoginFrameIds, getServices, getVerdict } from '../shared/storage.ts';
 import { encode } from '../shared/fingerprint.ts';
 import type { ProtectedService, Sample, Verdict } from '../shared/types.ts';
 import { suffixInfo } from './lists.ts';
@@ -17,9 +18,13 @@ const MAX_REFERENCES_PER_SERVICE = 12;
 /** A new screenshot this close to an existing reference adds nothing. */
 const ALREADY_KNOWN = 0.97;
 
-const DESKTOP = { width: 1280, height: 900 };
-const PHONE = { width: 390, height: 844 };
-const FORM_TIMEOUT = 25_000;
+const SIZES: Record<Layout, { width: number; height: number }> = {
+  computer: { width: 1280, height: 900 },
+  phone: { width: 390, height: 844 },
+};
+/** For a form that should be there already. Then the user is asked. */
+const FORM_TIMEOUT = 8000;
+const LOAD_TIMEOUT = 20_000;
 const VERDICT_TIMEOUT = 8000;
 /** Longer: a measure is only useful with the slow lookups included. */
 const MEASURE_TIMEOUT = 45_000;
@@ -44,15 +49,12 @@ export async function enroll(capture: CaptureResult, url: string, legit: readonl
   });
 }
 
-/**
- * Opens a login page in a window of its own, as wide as a computer or a phone,
- * saves how it looks and closes it. Returns a message for the user.
- */
-export async function learnLogin(address: string, phone: boolean): Promise<string> {
-  const { tabId, close } = await openPage(address, phone ? PHONE : DESKTOP);
-  try {
-    const capture = await waitForLogin(tabId);
-    if (phone && capture.viewport.width >= 600) throw new Error(t('errNarrow'));
+/** Opens a login page, saves how it looks in each layout and closes it. */
+export function learnLogin(address: string, layouts: readonly Layout[]): Promise<LayoutResult[]> {
+  return visit(address, layouts, async (page, layout) => {
+    const { tabId } = page;
+    const capture = await findLogin(page, true); // it becomes official, so the user confirms it
+    if (layout === 'phone' && capture.viewport.width >= 600) throw new Error(t('errNarrow'));
     const url = (await chrome.tabs.get(tabId)).url ?? address;
     const host = hostnameOf(url);
     if (!host) throw new Error(t('errNotAPage'));
@@ -66,10 +68,8 @@ export async function learnLogin(address: string, phone: boolean): Promise<strin
       addCapture(service, capture, url);
       return service.name;
     });
-    return `${name} (${host})`;
-  } finally {
-    await close();
-  }
+    return { name: `${name} (${host})` };
+  });
 }
 
 /**
@@ -82,23 +82,153 @@ async function loginHosts(tabId: number, host: string, capture: CaptureResult): 
   return frame && !frame.foreign ? [host, frame.host] : [host];
 }
 
-async function openPage(url: string, size: { width: number; height: number }): Promise<{ tabId: number; close: () => Promise<void> }> {
-  // Android has no windows: there the page opens in a tab, with the phone layout.
-  const window = await chrome.windows?.create({ url, type: 'popup', focused: true, ...size }).catch(() => undefined);
-  const tabId = window?.tabs?.[0]?.id ?? (await chrome.tabs.create({ url })).id;
-  if (tabId === undefined) throw new Error(t('errNotOpened'));
-  return { tabId, close: () => chrome.tabs.remove(tabId).catch(() => {}) };
+interface OpenedPage {
+  tabId: number;
+  /** undefined on Android, which has no windows. */
+  windowId: number | undefined;
+  /** Given by the user. */
+  address: string;
+  /** The page with the login that they approved, for the next layout. */
+  approved?: string;
 }
 
-/** Waits until the login form is there, uncovered and no longer moving. */
-async function waitForLogin(tabId: number): Promise<CaptureResult> {
-  const deadline = Date.now() + FORM_TIMEOUT;
+/** One window for the page, resized for each layout. It stops at the first error. */
+async function visit(
+  address: string,
+  layouts: readonly Layout[],
+  look: (page: OpenedPage, layout: Layout) => Promise<{ name?: string; sample?: Sample }>,
+  prepare: (tabId: number) => void = () => {},
+): Promise<LayoutResult[]> {
+  const page = await openWindow(address, SIZES[layouts[0] ?? 'computer']);
+  const { tabId } = page;
+  prepare(tabId);
+  const results: LayoutResult[] = [];
+  try {
+    for (const layout of layouts) {
+      try {
+        await load(page, SIZES[layout]);
+        results.push({ layout, ok: true, ...(await look(page, layout)) });
+      } catch (e) {
+        const closed = !(await chrome.tabs.get(tabId).catch(() => null));
+        results.push({ layout, ok: false, error: closed ? t('errClosed') : errorText(e) });
+        break;
+      }
+    }
+  } finally {
+    await chrome.tabs.remove(tabId).catch(() => {});
+  }
+  return results;
+}
+
+/** An empty window that does not take the focus. */
+async function openWindow(address: string, size: { width: number; height: number }): Promise<OpenedPage> {
+  const window = await chrome.windows?.create({ url: 'about:blank', type: 'popup', focused: false, ...size }).catch(() => undefined);
+  // On Android the page opens in a tab, with the phone layout.
+  const tabId = window?.tabs?.[0]?.id ?? (await chrome.tabs.create({ url: 'about:blank' })).id;
+  if (tabId === undefined) throw new Error(t('errNotOpened'));
+  return { tabId, windowId: window?.id, address };
+}
+
+async function load({ tabId, windowId, address, approved }: OpenedPage, size: { width: number; height: number }): Promise<void> {
+  // Leave the previous layout first: its verdict must not be taken for the new one.
+  await chrome.tabs.update(tabId, { url: 'about:blank' });
+  for (let i = 0; i < 50; i++) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.status === 'complete' && !hostnameOf(tab.url ?? '')) break;
+    await sleep(100);
+  }
+  await clearTab(tabId);
+  if (windowId !== undefined) {
+    // Refused if too much of the window would be off a small screen: then try from its corner.
+    await chrome.windows.update(windowId, size).catch(() => chrome.windows.update(windowId, { ...size, left: 0, top: 0 }).catch(() => {}));
+  }
+  await chrome.tabs.update(tabId, { url: approved ?? address });
+}
+
+/**
+ * The user may be signed in, or on another page: then only they can bring the
+ * login on screen. They are asked once: the next layout is the same address.
+ */
+async function findLogin(page: OpenedPage, confirm: boolean): Promise<CaptureResult> {
+  if (confirm && !page.approved) await askForLogin(page, '');
+  for (;;) {
+    const found = await waitForLogin(page);
+    if (typeof found === 'object') {
+      page.approved ??= (await chrome.tabs.get(page.tabId)).url;
+      return found;
+    }
+    const problem = t(found === 'covered' ? 'askCovered' : 'askMissing');
+    if (page.approved) throw new Error(problem);
+    await askForLogin(page, problem);
+  }
+}
+
+const tasks = new Map<string, Promise<LayoutResult[]>>();
+
+/**
+ * The user has all the time they need, but the browser stops a background that
+ * takes minutes to answer a message. So the settings page keeps asking.
+ */
+export function startTask(task: Promise<LayoutResult[]>): string {
+  const id = crypto.randomUUID();
+  tasks.set(id, task);
+  task.catch(() => {}); // reported by resultOf()
+  return id;
+}
+
+export async function resultOf(id: string): Promise<LayoutResult[] | undefined> {
+  const task = tasks.get(id);
+  if (!task) throw new Error(t('errInterrupted'));
+  const results = await Promise.race([task, sleep(20_000).then(() => undefined)]);
+  if (results) tasks.delete(id);
+  return results;
+}
+
+const questions = new Map<number, (answer: 'login-approved' | 'login-reopen') => void>();
+let round = Date.now(); // not to repeat a number if the background restarts
+
+export function answerLogin(tabId: number, answer: 'login-approved' | 'login-reopen'): void {
+  questions.get(tabId)?.(answer);
+}
+
+/** Shows a box in the page until the user approves, and again on every page they go to. */
+async function askForLogin({ tabId, windowId, address }: OpenedPage, problem: string): Promise<void> {
+  let approved = false;
+  questions.set(tabId, (answer) => {
+    if (answer === 'login-approved') approved = true;
+    else chrome.tabs.update(tabId, { url: address }).catch(() => {});
+  });
+  const message: TabMessage = {
+    type: 'ask-login',
+    round: ++round,
+    texts: { title: t('askTitle'), text: t('askText'), problem, approve: t('approve'), reopen: t('reopen') },
+  };
+  try {
+    // The user may be doing something else: ask for attention without taking the focus.
+    if (windowId !== undefined) await chrome.windows.update(windowId, { drawAttention: true }).catch(() => {});
+    while (!approved) {
+      if (!(await chrome.tabs.get(tabId).catch(() => null))) throw new Error(t('errClosed'));
+      await chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => {}); // the page is loading
+      await sleep(400);
+    }
+  } finally {
+    questions.delete(tabId);
+  }
+}
+
+/** Waits until the login form is there, uncovered and no longer moving. Otherwise says why not. */
+async function waitForLogin({ tabId, windowId }: OpenedPage): Promise<CaptureResult | 'covered' | 'missing'> {
+  const start = Date.now();
+  let until = start + FORM_TIMEOUT;
   let before = '';
   let covered = false;
-  while (Date.now() < deadline) {
+  let missed = 0;
+  while (Date.now() < until) {
     await sleep(700);
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab) throw new Error(t('errClosed'));
+    // A slow site is not a missing form.
+    if (tab.status !== 'complete' && Date.now() < start + LOAD_TIMEOUT) until = Date.now() + FORM_TIMEOUT;
     const frameIds = await getLoginFrameIds(tabId);
     const field = tab.status === 'complete' ? (await locateLogins(tabId, frameIds))[0] : null;
     covered = !!field?.covered;
@@ -106,14 +236,12 @@ async function waitForLogin(tabId: number): Promise<CaptureResult> {
     if (now && now === before) {
       const [capture] = await captureLogins(tabId, frameIds);
       if (capture) return capture;
+      // The system may not draw a window hidden by others. Then it has to come to the front.
+      if (++missed === 2 && windowId !== undefined) await chrome.windows.update(windowId, { focused: true }).catch(() => {});
     }
     before = now;
   }
-  throw new Error(
-    covered
-      ? t('errCovered')
-      : t('errNoForm'),
-  );
+  return covered ? 'covered' : 'missing';
 }
 
 /** The final verdict, or the early one if the lookups take longer than `timeout`. */
@@ -129,17 +257,25 @@ async function waitForVerdict(tabId: number, timeout: number): Promise<Verdict> 
 }
 
 /** Opens a genuine login page and measures it as if it were unknown. Saves nothing. */
-export async function measureLogin(address: string, phone: boolean): Promise<Sample> {
-  const { tabId, close } = await openPage(address, phone ? PHONE : DESKTOP);
-  asUnknown.add(tabId); // the analysis starts later, when the page has loaded
+export async function measureLogin(address: string, layouts: readonly Layout[]): Promise<LayoutResult[]> {
+  let opened: number | undefined;
   try {
-    const capture = await waitForLogin(tabId);
-    const verdict = await waitForVerdict(tabId, MEASURE_TIMEOUT);
-    if (verdict.pending) throw new Error(t('errLookups'));
-    const others = (await getServices()).filter((s) => !matchesAny(verdict.hostname, s.legitDomains));
-    const closest = bestVisualMatch(capture.print, others, 0);
-    const { origin, pathname } = new URL(verdict.url);
-    return {
+    return await visit(address, layouts, measure, (tabId) => asUnknown.add((opened = tabId)));
+  } finally {
+    if (opened !== undefined) asUnknown.delete(opened);
+  }
+}
+
+async function measure(page: OpenedPage): Promise<{ sample: Sample }> {
+  // Nothing is saved, so the user is asked only if the login does not appear by itself.
+  const capture = await findLogin(page, false);
+  const verdict = await waitForVerdict(page.tabId, MEASURE_TIMEOUT);
+  if (verdict.pending) throw new Error(t('errLookups'));
+  const others = (await getServices()).filter((s) => !matchesAny(verdict.hostname, s.legitDomains));
+  const closest = bestVisualMatch(capture.print, others, 0);
+  const { origin, pathname } = new URL(verdict.url);
+  return {
+    sample: {
       page: origin + pathname,
       host: verdict.hostname,
       viewport: capture.viewport,
@@ -148,11 +284,8 @@ export async function measureLogin(address: string, phone: boolean): Promise<Sam
       findings: verdict.findings.map(({ id, weight }) => ({ id, weight })),
       closest: closest && { service: closest.serviceName, similarity: closest.similarity },
       print: encode(capture.print),
-    };
-  } finally {
-    asUnknown.delete(tabId);
-    await close();
-  }
+    },
+  };
 }
 
 /** The address may come from a phishing message: what looks bad must not become official in one click. */

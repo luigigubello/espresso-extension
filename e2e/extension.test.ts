@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { Sample, Verdict } from '../src/shared/types.ts';
 import { makeZip } from '../test/make-zip.ts';
-import { base, context, files, FIXTURES, hasBanner, hits, until, verdictFor, worker } from './browser.ts';
+import { approve, base, context, files, FIXTURES, hasBanner, hits, until, verdictFor, worker } from './browser.ts';
 
 test('an ordinary page is safe and shows no banner', async () => {
   const page = await context.newPage();
@@ -314,7 +314,7 @@ test('login pages added from the settings are learned for computer and phone, th
       </script>`,
     ),
   );
-  interface Saved { id: string; name: string; legitDomains: string[]; references: Array<{ viewport: { width: number }; passwordStep?: boolean }> }
+  interface Saved { id: string; name: string; builtin: boolean; legitDomains: string[]; references: Array<{ viewport: { width: number }; passwordStep?: boolean }> }
   const services = () => worker.evaluate(async () => (await chrome.storage.local.get('services')).services as Saved[]);
   // Forget the same login saved by an earlier test.
   await worker.evaluate((kept) => chrome.storage.local.set({ services: kept }), (await services()).filter((s) => s.id === 'microsoft') as never);
@@ -325,6 +325,8 @@ test('login pages added from the settings are learned for computer and phone, th
   await options.fill('#new-urls', [`http://login.teabank.test:${port}/two-steps.html`, bad, 'not an address'].join('\n'));
   const pagesBefore = context.pages().length;
   await options.click('#learn');
+  await approve('login.teabank.test');
+  await approve('kit.test');
   await until('end of the list', async () => (await options.inputValue('#new-urls')).includes('kit.test') && options.isEnabled('#learn'));
   const log = await options.locator('#learn-log li').allInnerTexts();
   assert.match(log[0]!, /✓ saved as Teabank \(login\.teabank\.test\), computer and phone layout$/);
@@ -334,8 +336,9 @@ test('login pages added from the settings are learned for computer and phone, th
   assert.equal(context.pages().length, pagesBefore, 'the windows must close by themselves');
 
   const all = await services();
-  assert.deepEqual(all.map((s) => s.name), ['Microsoft', 'Teabank']);
-  const saved = all[1]!;
+  const saved = all.find((s) => s.name === 'Teabank')!;
+  assert.equal(all.filter((s) => !s.builtin).length, 1);
+  const tea = async () => (await services()).find((s) => s.id === saved.id)!;
   assert.deepEqual(saved.legitDomains, ['login.teabank.test']);
   const widths = saved.references.map((r) => r.viewport.width);
   // The screen of headless Chromium is 800 pixels wide, so the large window cannot be larger.
@@ -346,7 +349,7 @@ test('login pages added from the settings are learned for computer and phone, th
   await login.goto(`http://login.teabank.test:${port}/two-steps.html`);
   await verdictFor(`http://login.teabank.test:${port}/two-steps.html`);
   await login.click('button');
-  await until('password step', async () => (await services())[1]!.references.some((r) => r.passwordStep));
+  await until('password step', async () => (await tea()).references.some((r) => r.passwordStep));
   await login.close();
 
   const copyUrl = `http://teabank-copy.test:${port}/two-steps.html`;
@@ -362,16 +365,17 @@ test('login pages added from the settings are learned for computer and phone, th
   }, saved.id);
   assert.equal(save.ok, false);
   assert.match(save.error, /teabank-copy\.test/);
-  assert.deepEqual((await services())[1]!.legitDomains, ['login.teabank.test']);
+  assert.deepEqual((await tea()).legitDomains, ['login.teabank.test']);
 
   // The simple view says what is known, the advanced one can edit it.
-  assert.deepEqual(await options.locator('#services .card').nth(1).locator('.chip').allInnerTexts(), ['✓ computer', '✓ phone', '✓ password page']);
+  assert.deepEqual(await options.locator('#services .card', { hasText: 'Teabank' }).locator('.chip').allInnerTexts(), ['✓ computer', '✓ phone', '✓ password page']);
   await options.check('#advanced-view');
-  const card = options.locator('#services .card').nth(1);
+  const card = options.locator('#services .card', { hasText: 'Teabank' });
+  await card.locator('summary').click();
   await card.locator('input[type="text"]').first().fill('Tea Bank');
   await card.getByRole('button', { name: 'Save', exact: true }).click();
-  await until('new name', async () => (await services())[1]!.name === 'Tea Bank');
-  assert.ok((await services())[1]!.references.length >= 3);
+  await until('new name', async () => (await tea()).name === 'Tea Bank');
+  assert.ok((await tea()).references.length >= 3);
   await page.close();
   await options.close();
 });

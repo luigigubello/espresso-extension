@@ -100,6 +100,11 @@ export interface ProtectedService {
   legitDomains: string[];
   /** Words that indicate the page impersonates this brand. */
   brandKeywords: string[];
+  /**
+   * The name is on many honest pages ("Continue with Google", links to profiles):
+   * only the title of a page counts as using it.
+   */
+  titleOnly?: boolean;
   /** CDN hosts that serve this brand's login assets. */
   assetHosts: string[];
   references: VisualReference[];

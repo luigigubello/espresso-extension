@@ -43,15 +43,14 @@ async function run(): Promise<void> {
     box,
     button: $('calibrate') as HTMLButtonElement,
     log: $('calibrate-log'),
-    request: (url, phone) => {
-      return { type: 'measure-login', url, phone };
-    },
+    progress: t('opening'),
+    request: (url, layouts) => ({ type: 'measure-login', url, layouts }),
     describe: (done) =>
       done
-        .map(({ layout, response }) => {
-          if (!response.sample) return layout;
-          samples.push(response.sample);
-          return `${layout}: ${describeSample(response.sample)}`;
+        .map(({ layout, sample }) => {
+          if (!sample) return t(layout);
+          samples.push(sample);
+          return `${t(layout)}: ${describeSample(sample)}`;
         })
         .join(' · '),
   });

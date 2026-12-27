@@ -7,7 +7,7 @@ import { trustKey } from '../shared/frames.ts';
 import { addLoginFrame, clearTab, clearVerdict, getServices, getVerdict, trust } from '../shared/storage.ts';
 import { trustedSite } from '../shared/trust.ts';
 import { analyzeTab, tellFrames, updateBadge } from './analysis.ts';
-import { learnLogin, measureLogin, saveReferenceFromTab } from './learn.ts';
+import { answerLogin, learnLogin, measureLogin, resultOf, saveReferenceFromTab, startTask } from './learn.ts';
 import { updateLists } from './lists.ts';
 import { registerNavigationListeners } from './navigation.ts';
 
@@ -105,11 +105,22 @@ async function handle(req: Request, sender: chrome.runtime.MessageSender): Promi
     }
     case 'learn-login': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
-      return { ok: true, message: await learnLogin(req.url, req.phone) };
+      return { ok: true, task: startTask(learnLogin(req.url, req.layouts)) };
     }
     case 'measure-login': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
-      return { ok: true, sample: await measureLogin(req.url, req.phone) };
+      return { ok: true, task: startTask(measureLogin(req.url, req.layouts)) };
+    }
+    case 'opened-result': {
+      if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
+      return { ok: true, layouts: await resultOf(req.task) };
+    }
+    case 'login-approved':
+    case 'login-reopen': {
+      // Counts only in a tab opened to learn a login. It says when to look, not that the page is good.
+      if (!sender.tab?.id || sender.frameId !== 0) return { ok: false, error: 'not a top frame' };
+      answerLogin(sender.tab.id, req.type);
+      return { ok: true };
     }
     case 'update-lists': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };

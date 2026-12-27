@@ -4,6 +4,7 @@
 
 import { send, type FieldLocation, type FrameField, type FrameReport, type TabMessage } from '../shared/messages.ts';
 import type { Verdict } from '../shared/types.ts';
+import { askForLogin } from './approve.ts';
 import { hideBanner, showBanner } from './banner.ts';
 import { collectSignals, detectLogin, locateInFrame, locateLoginFields, visibleFrames } from './collect.ts';
 import { allowPasswords, askBeforeTyping, closeQuestion, guardPasswords, passwordsAllowed } from './guard.ts';
@@ -118,6 +119,12 @@ chrome.runtime.onMessage.addListener((msg: TabMessage, _sender, sendResponse) =>
   }
   if (msg.type === 'verdict') render(msg.verdict);
   if (msg.type === 'password-attempt') passwordAttempt();
+  if (msg.type === 'ask-login') {
+    askForLogin(msg, {
+      onApprove: () => void send({ type: 'login-approved' }).catch(() => {}),
+      onReopen: () => void send({ type: 'login-reopen' }).catch(() => {}),
+    });
+  }
   if (msg.type === 'collect') schedule(0);
   return undefined;
 });

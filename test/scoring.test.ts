@@ -194,6 +194,15 @@ test('the names on social login buttons do not add up', () => {
   assert.ok(!run('welcome').findings.some((f) => f.id.startsWith('brand.text.')));
 });
 
+test('a site that only links to Google or Facebook does not pass for them', () => {
+  const run = (title: string, text: string, hostname = 'small-shop.invalid') =>
+    evaluate(input({ hostname, registrableDomain: hostname, page: signals({ hasPasswordField: true, title, text }) })).findings.map((f) => f.id).filter((id) => /^brand|lookalike/.test(id));
+  assert.deepEqual(run('Sign in | Small shop', 'Continue with Google. Follow us on Facebook, Instagram, TikTok, Spotify. Win a year of Netflix'), []);
+  assert.deepEqual(run('Sign in - Google Accounts', 'Use your account'), ['brand.text.google']);
+  assert.deepEqual(run('Welcome', '', 'facebook-login.invalid'), ['domain.lookalike.facebook']);
+  assert.deepEqual(run('Google Accounts', '', 'accounts.google.com').filter((id) => id !== 'service.legit'), []);
+});
+
 test('plain explanations contain no technical details', () => {
   const v = evaluate(
     input({
