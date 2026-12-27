@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyzeScript, findKeywords, findPhrases, normalizeText, shannonEntropy } from '../src/shared/heuristics.ts';
+import { analyzeScript, findKeywords, findKeywordsOutside, findPhrases, normalizeText, shannonEntropy } from '../src/shared/heuristics.ts';
 
 test('normalizeText removes zero-width characters used to split keywords', () => {
   assert.equal(normalizeText('Mi\u200bcro\u200dsoft  Sign\nIn'), 'microsoft sign in');
@@ -9,6 +9,17 @@ test('normalizeText removes zero-width characters used to split keywords', () =>
 test('findKeywords matches whole words only', () => {
   assert.deepEqual(findKeywords('Sign in to Office 365', ['office 365', 'outlook']), ['office 365']);
   assert.deepEqual(findKeywords('outlookish', ['outlook']), []);
+});
+
+test('findKeywordsOutside ignores a name that is only in buttons', () => {
+  const words = ['microsoft', 'office 365'];
+  const find = (text: string, ...buttons: string[]) => findKeywordsOutside(text, buttons, words);
+  assert.deepEqual(find('Log in or continue with Microsoft', 'continue with microsoft'), []);
+  assert.deepEqual(find('Microsoft Microsoft', 'microsoft', 'microsoft'), []);
+  assert.deepEqual(find('Microsoft Log in with Microsoft', 'log in with microsoft'), ['microsoft']);
+  assert.deepEqual(find('Microsoft login Microsoft', 'microsoft'), ['microsoft']);
+  // Buttons without the name cannot cut it out of a heading.
+  assert.deepEqual(find('Office 365 and Microsoft', 'office', 'm', 'and', 'micro'), words);
 });
 
 test('findPhrases is case insensitive', () => {

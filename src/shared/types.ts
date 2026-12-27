@@ -57,6 +57,8 @@ export interface PageSignals {
   resourceHosts: string[];
   /** Rendered (innerText) page text, normalised and truncated. */
   text: string;
+  /** What its buttons say, normalised: "continue with microsoft". */
+  buttons: string[];
   inlineScripts: string[];
   externalScriptUrls: string[];
   /** Same-origin external scripts read from the HTTP cache, without a request. */
@@ -103,7 +105,7 @@ export interface ProtectedService {
   /** Words that indicate the page impersonates this brand. */
   brandKeywords: string[];
   /**
-   * The name is on many honest pages ("Continue with Google", links to profiles):
+   * The name is on many honest pages (links to profiles, terms of a captcha):
    * only the title of a page counts as using it.
    */
   titleOnly?: boolean;

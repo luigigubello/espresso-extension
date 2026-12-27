@@ -16,6 +16,7 @@ export function mergeSignals(page: PageSignals, frames: ReadonlyArray<{ host: st
     formActionHosts: [...new Set([...page.formActionHosts, ...frames.flatMap((f) => f.signals.formActionHosts.filter((h) => h !== f.host))])],
     resourceHosts: union((s) => s.resourceHosts),
     text: all.map((s) => s.text).join(' '),
+    buttons: all.flatMap((s) => s.buttons),
     inlineScripts: all.flatMap((s) => s.inlineScripts),
     // A few from each document, or the scripts of one would hide those of another.
     externalScriptUrls: union((s) => s.externalScriptUrls.slice(0, 6)),

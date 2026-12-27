@@ -64,10 +64,10 @@ Security (every page is hostile)
 Detection
 - The first verdict never waits for the network, and `fetchWithTimeout()` reads the body inside its timeout: the site being analysed decides how long its answers take.
 - Visual matching compares the area around the login field, never the whole window: most of a phone screen is blank, and blank areas made every login look alike. Test any change to `fingerprint.ts` on phone and desktop sizes, with unrelated logins too.
-- One visual comparison is not enough: 5 of 42 genuine logins have the same form as a protected service. The full weight needs both parts of the area to agree, or the form and the logo. The form alone must stay below `suspiciousScore`, also with the name of the service in the text.
-- Logos are searched in the screenshot, never asked to an unknown page. Marks inside a button do not count: "Continue with Microsoft" is on honest pages. What a page calls its logo (`findLogo()`) is only used to learn it.
+- One visual comparison is not enough: 5 of 42 genuine logins have the same form as a protected service. The full weight needs both parts of the area to agree, or the form and the logo. The form alone, under another logo, gives no points: it is only told in the advanced view.
+- Logos are searched in the screenshot, never asked to an unknown page. Marks inside a button do not count, and neither do names (`findKeywordsOutside()`): "Continue with Microsoft" is on honest pages. A name in the title or in the rest of the page counts. What a page calls its logo (`findLogo()`) is only used to learn it.
 - Every built-in service needs its logo and references for both the desktop and the phone layout in `data/builtin-references.json`. To create them, use **Open and learn** in the settings and copy `print` from the exported backup.
-- Built-in services whose name is on many honest pages (login buttons, links to profiles) have `titleOnly`. `withBuiltins()` brings new built-in services to those who already use the extension.
+- Built-in services whose name is on many honest pages (links to profiles, terms of a captcha) have `titleOnly`. `withBuiltins()` brings new built-in services to those who already use the extension.
 - Missing data is not suspicious. A TLD without RDAP or a lookup that fails adds no points.
 - The age of a domain under a shared platform (private section of the Public Suffix List) means nothing: do not look it up.
 - Every new signal needs a finding with a stable `id`, a `plain` text for the banner and the simple view that a non-technical user understands, a `message` with the details (`fName` and `fNameDetails` in the locale files), and tests for both a page that triggers it and one that does not.
@@ -96,8 +96,8 @@ GitHub Actions
 
 ## Current state
 
-- Never run against the live RDAP, crt.sh and Cert Spotter servers, in a real Firefox, or on Android. Only their parsers, the linter and Chromium have been exercised.
-- `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. The visual thresholds (`visualThreshold`, `visual.ts`) were chosen on the genuine logins of 13 other sites and checked on those of 29 more: none gets more than 15 points. Of 214 simulated copies 96% get at least a warning. Copies without the logo, or enlarged more than 20%, are the weak spot.
+- Tried in Vivaldi on macOS: list downloads, RDAP and **Open and learn** work live. Never run against the live crt.sh and Cert Spotter servers, in a real Firefox, or on Android.
+- `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. The visual thresholds (`visualThreshold`, `visual.ts`) were chosen on the genuine logins of 13 other sites and checked on those of 29 more: none gets any visual point. Of 214 simulated copies 96% get at least a warning. Copies without the logo, or enlarged more than 20%, are the weak spot.
 - `cloudflareChallenge` is recorded in `navigation.ts` but not used in the score yet.
 - To do: built-in references for the password steps and dark themes, signed list manifest.
 - To decide before publishing: final name, Firefox add-on ID (`GECKO_ID` in `scripts/build.mjs`), Firefox `data_collection_permissions`.

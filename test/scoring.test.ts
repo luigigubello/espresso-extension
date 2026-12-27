@@ -18,6 +18,7 @@ function signals(over: Partial<PageSignals> = {}): PageSignals {
     formActionHosts: [],
     resourceHosts: [],
     text: '',
+    buttons: [],
     inlineScripts: [],
     externalScriptUrls: [],
     cachedScripts: [],
@@ -100,13 +101,23 @@ test('the other visual signals count less, and add up', () => {
     const v = evaluate(input({ page: signals({ hasPasswordField: true, ...page }), visual: looksLike(over) }));
     return [v.level, v.findings.map((f) => f.id)];
   };
-  // Many honest logins have a similar form, and mention Microsoft in a button.
+  // Many honest logins have a similar form.
   assert.deepEqual(run({ look: 'form' }), ['unknown', ['visual.form']]);
-  assert.equal(run({ look: 'form' }, { text: 'continue with microsoft' })[0], 'unknown');
   assert.deepEqual(run({ look: null, logo: true }), ['suspicious', ['visual.logo']]);
   assert.deepEqual(run({ look: 'recoloured' }), ['suspicious', ['visual.recoloured']]);
   assert.deepEqual(run({ look: 'recoloured', logo: true }), ['dangerous', ['visual.recoloured', 'visual.logo']]);
   assert.deepEqual(run({ look: null }), ['unknown', []]);
+});
+
+test('an honest login with a "Continue with Microsoft" button gets no points for it', () => {
+  const run = (page: Partial<PageSignals>) =>
+    evaluate(input({ page: signals({ hasPasswordField: true, buttons: ['google', 'microsoft'], ...page }), visual: looksLike({ look: 'form' }) }));
+  const honest = run({ text: 'sign in to boards google microsoft' });
+  assert.deepEqual([honest.level, honest.score, honest.findings.map((f) => f.id)], ['unknown', 0, ['visual.form']]);
+  // A name in a heading or in the title is still a claim.
+  for (const page of [{ text: 'microsoft sign in google microsoft' }, { title: 'Microsoft', text: 'google microsoft' }]) {
+    assert.ok(run(page).findings.some((f) => f.id === 'brand.text.microsoft'), JSON.stringify(page));
+  }
 });
 
 test('the official Microsoft login is safe even if it loads Microsoft assets', () => {
