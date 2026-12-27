@@ -230,5 +230,11 @@
   "fAntiDebug": { "message": "The page tries to stop people from inspecting it." },
   "fAntiDebugDetails": { "message": "Tries to block developer tools." },
   "fVisual": { "message": "This page looks like the $1 login, but this is not a $1 site." },
-  "fVisualDetails": { "message": "Looks like the $1 login page ($2% similar) but this is not a $1 domain." }
+  "fVisualDetails": { "message": "Looks like the $1 login page ($2% similar) but this is not a $1 domain." },
+  "fRecoloured": { "message": "This page is laid out like the $1 login, in other colours, but this is not a $1 site." },
+  "fRecolouredDetails": { "message": "Same layout as the $1 login page with different colours, on a non-$1 domain." },
+  "fForm": { "message": "The form on this page looks like the one of $1." },
+  "fFormDetails": { "message": "The form looks like the $1 login page ($2% similar), the part with the logo does not. Many honest logins do." },
+  "fLogo": { "message": "This page shows the $1 logo, but this is not a $1 site." },
+  "fLogoDetails": { "message": "A mark above the login field looks like the $1 logo, on a non-$1 domain." }
 }

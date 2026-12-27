@@ -123,6 +123,26 @@ export function visibleFrames(frames: Array<FrameField | null>): boolean[] {
   });
 }
 
+/** Words of a hostname that say nothing about whose it is. */
+const COMMON_LABEL = /^(www|login|account|accounts|auth|secure|signin|mobile)$/;
+
+/**
+ * What the page calls its logo. The page decides, so this is only used to learn
+ * a genuine login: the marks of an unknown page are all compared.
+ */
+function findLogo(): DOMRect | null {
+  const names = location.hostname.split('.').filter((l) => l.length >= 4 && !COMMON_LABEL.test(l));
+  for (const el of document.querySelectorAll('img, svg, [class*="logo" i], [id*="logo" i]')) {
+    // In a button it may be the logo of somebody else.
+    if (el.closest('button, [role="button"], input') || !isVisible(el)) continue;
+    const near = [el, el.parentElement, el.closest('a')].filter((e) => !!e);
+    const read = (attributes: string[]) => near.flatMap((e) => attributes.map((a) => e.getAttribute(a) ?? '')).join(' ').toLowerCase();
+    const title = read(['alt', 'title', 'aria-label']);
+    if (/logo|wordmark/.test(read(['id', 'class', 'data-testid']) + title) || names.some((n) => title.includes(n))) return el.getBoundingClientRect();
+  }
+  return null;
+}
+
 /** In the page: the login fields that are on screen now, first its own and then those of its frames. */
 export function locateLoginFields(frames: FrameField[]): FieldLocation[] {
   // With pinch zoom, the screenshot shows only the visual viewport.
@@ -130,10 +150,13 @@ export function locateLoginFields(frames: FrameField[]): FieldLocation[] {
   const zoomed = !!vv && vv.scale > 1.01;
   const viewport = zoomed ? { width: vv.width, height: vv.height } : { width: innerWidth, height: innerHeight };
   const found: FieldLocation[] = [];
-  const add = (r: Omit<FieldLocation, 'viewport'>) => {
-    const x = r.x - (zoomed ? vv.offsetLeft : 0);
-    const y = r.y - (zoomed ? vv.offsetTop : 0);
-    if (x >= 0 && y >= 0 && x < viewport.width && y + r.height <= viewport.height) found.push({ ...r, x, y, viewport });
+  const [dx, dy] = zoomed ? [vv.offsetLeft, vv.offsetTop] : [0, 0];
+  const mark = findLogo();
+  const logo = mark && { x: mark.x - dx, y: mark.y - dy, width: mark.width, height: mark.height };
+  const add = (r: Omit<FieldLocation, 'viewport' | 'logo'>) => {
+    const x = r.x - dx;
+    const y = r.y - dy;
+    if (x >= 0 && y >= 0 && x < viewport.width && y + r.height <= viewport.height) found.push({ ...r, x, y, viewport, logo });
   };
 
   const own = findLoginField();

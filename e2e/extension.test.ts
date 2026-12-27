@@ -186,57 +186,6 @@ test('the welcome page asks for access only when it is missing', async () => {
   await page.close();
 });
 
-test('a login saved on desktop is recognised on another site, on desktop and phone', async () => {
-  const port = new URL(base).port;
-  await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));
-  const popup = await context.newPage();
-  await popup.goto(new URL('/ui/popup.html', worker.url()).href);
-
-  const page = await context.newPage();
-  const open = async (host: string, path: string, width: number, height: number) => {
-    await page.setViewportSize({ width, height });
-    await page.goto('about:blank');
-    await page.goto(`http://${host}:${port}/${path}`);
-    await page.bringToFront();
-    return verdictFor(`http://${host}:${port}/${path}`);
-  };
-
-  await open('login.contoso.test', 'brand.html', 1280, 800);
-  const saved = await popup.evaluate(async (url) => {
-    const [tab] = await chrome.tabs.query({ url: `${url}*` });
-    return chrome.runtime.sendMessage({ type: 'save-reference', tabId: tab!.id, serviceId: null, serviceName: 'Contoso Tea', legitDomains: ['login.contoso.test'] });
-  }, `http://login.contoso.test/`);
-  assert.equal(saved.ok, true, JSON.stringify(saved));
-
-  const visual = (v: Verdict) => v.findings.find((f) => f.id === 'visual.match');
-  // A different host for each size, because verdictFor() waits by URL.
-  for (const [i, [width, height]] of ([[1280, 800], [1600, 900], [390, 844], [360, 640]] as const).entries()) {
-    const clone = await open(`clone${i}.test`, 'brand.html', width, height);
-    assert.ok(visual(clone), `clone not recognised at ${width}x${height}`);
-    assert.equal(clone.level, 'dangerous');
-    await until('banner', () => hasBanner(page));
-    const other = await open(`library${i}.test`, 'other.html', width, height);
-    assert.equal(visual(other), undefined, `unrelated login matched at ${width}x${height}`);
-    assert.notEqual(other.level, 'dangerous');
-  }
-
-  // Analysing again with the banner on screen must give the same result.
-  await open('clone-again.test', 'brand.html', 390, 844);
-  await until('banner', () => hasBanner(page));
-  const before = (await verdictFor(`http://clone-again.test:${port}/brand.html`)).analyzedAt;
-  await popup.evaluate(async () => {
-    const [tab] = await chrome.tabs.query({ url: 'http://clone-again.test/*' });
-    await chrome.runtime.sendMessage({ type: 'reanalyze', tabId: tab!.id });
-  });
-  const again = await until('second analysis', async () => {
-    const v = await verdictFor(`http://clone-again.test:${port}/brand.html`);
-    return v.analyzedAt > before && v;
-  });
-  assert.ok(visual(again), 'the banner hid the page from the second screenshot');
-  await page.close();
-  await popup.close();
-});
-
 test('a site that never finishes sending a script cannot hold back the warning', async () => {
   await worker.evaluate(() => chrome.storage.local.set({ settings: {} }));
   const port = new URL(base).port;

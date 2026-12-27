@@ -4,6 +4,7 @@ import { DEFAULT_SERVICES, DEFAULT_SETTINGS } from '../src/shared/defaults.ts';
 import { analyzeScript } from '../src/shared/heuristics.ts';
 import { evaluate, type AnalysisInput } from '../src/shared/scoring.ts';
 import type { PageSignals } from '../src/shared/types.ts';
+import type { VisualMatch } from '../src/shared/visual.ts';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const DAY = 86_400_000;
@@ -82,14 +83,30 @@ test('typical PhaaS Microsoft lure is dangerous', () => {
   assert.ok(ids.includes('js.anti-bot'));
 });
 
+const looksLike = (over: Partial<VisualMatch> = {}): VisualMatch => ({ serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.95, look: 'same', logo: false, ...over });
+
 test('a visual match alone on an unknown login page is dangerous', () => {
   const v = evaluate(
     input({
       page: signals({ hasPasswordField: true }),
-      visual: { serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.93 },
+      visual: looksLike({ similarity: 0.93 }),
     }),
   );
   assert.equal(v.level, 'dangerous');
+});
+
+test('the other visual signals count less, and add up', () => {
+  const run = (over: Partial<VisualMatch>, page = {}) => {
+    const v = evaluate(input({ page: signals({ hasPasswordField: true, ...page }), visual: looksLike(over) }));
+    return [v.level, v.findings.map((f) => f.id)];
+  };
+  // Many honest logins have a similar form, and mention Microsoft in a button.
+  assert.deepEqual(run({ look: 'form' }), ['unknown', ['visual.form']]);
+  assert.equal(run({ look: 'form' }, { text: 'continue with microsoft' })[0], 'unknown');
+  assert.deepEqual(run({ look: null, logo: true }), ['suspicious', ['visual.logo']]);
+  assert.deepEqual(run({ look: 'recoloured' }), ['suspicious', ['visual.recoloured']]);
+  assert.deepEqual(run({ look: 'recoloured', logo: true }), ['dangerous', ['visual.recoloured', 'visual.logo']]);
+  assert.deepEqual(run({ look: null }), ['unknown', []]);
 });
 
 test('the official Microsoft login is safe even if it loads Microsoft assets', () => {
@@ -99,7 +116,7 @@ test('the official Microsoft login is safe even if it loads Microsoft assets', (
       hostname: 'login.microsoftonline.com',
       registrableDomain: 'microsoftonline.com',
       page: signals({ hasPasswordField: true, resourceHosts: ['aadcdn.msftauth.net'], text: 'microsoft sign in' }),
-      visual: { serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 1 },
+      visual: looksLike({ similarity: 1 }),
     }),
   );
   assert.equal(v.level, 'safe');
@@ -110,7 +127,7 @@ test('forms.office.com is not treated as an official login host', () => {
     input({
       hostname: 'forms.office.com',
       page: signals({ hasPasswordField: true }),
-      visual: { serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.95 },
+      visual: looksLike({ similarity: 0.95 }),
     }),
   );
   assert.notEqual(v.level, 'safe');
@@ -120,7 +137,7 @@ test('false positives are reported as safe but keep their findings', () => {
   const v = evaluate(
     input({
       page: signals({ hasPasswordField: true }),
-      visual: { serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.95 },
+      visual: looksLike({ similarity: 0.95 }),
       trusted: { key: 'example.com', trustedAt: NOW, score: 70, findings: [] },
     }),
   );
@@ -209,7 +226,7 @@ test('plain explanations contain no technical details', () => {
       hostname: 'x1.pages.dev',
       page: signals({ hasPasswordField: true, hasTurnstile: true, resourceHosts: ['aadcdn.msftauth.net'], text: 'microsoft view document', formActionHosts: ['collector.invalid'] }),
       scripts: [analyzeScript('if (navigator.webdriver) fetch("https://api.telegram.org/bot1:a/x"); debugger; debugger; debugger;')],
-      visual: { serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.95 },
+      visual: looksLike({ similarity: 0.95 }),
     }),
   );
   assert.ok(v.findings.length >= 8);

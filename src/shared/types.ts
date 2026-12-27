@@ -85,6 +85,8 @@ export interface VisualReference {
   id: string;
   /** Visual fingerprint, base64 (see fingerprint.ts). */
   print: string;
+  /** Its logo, base64 (see logo.ts). Missing in older references and where it was not found. */
+  logo?: string;
   capturedAt: number;
   sourceUrl: string;
   /** Window size in CSS pixels when it was taken. */

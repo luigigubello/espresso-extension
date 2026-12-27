@@ -91,6 +91,8 @@ export interface FieldLocation {
   covered: boolean;
   /** Index in the frames of the request, or null for a field of the page itself. */
   frame: number | null;
+  /** What the page calls its logo. Only good to learn a genuine page. */
+  logo: { x: number; y: number; width: number; height: number } | null;
 }
 
 export function send(req: Request): Promise<Response> {

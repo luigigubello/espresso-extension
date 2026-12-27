@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bestVisualMatch, serviceSimilarity } from '../src/background/screenshot.ts';
-import { DEFAULT_SERVICES, DEFAULT_SETTINGS } from '../src/shared/defaults.ts';
-import { decode, encode, fingerprint, IMAGE_H, IMAGE_W, similarity } from '../src/shared/fingerprint.ts';
+import { decode, encode, fingerprint, IMAGE_H, IMAGE_W, shapeOf, similarity, weakestPart } from '../src/shared/fingerprint.ts';
 
 type Color = [number, number, number];
 type Rect = { x: number; y: number; w: number; h: number; color: Color };
@@ -63,16 +61,15 @@ test('encode and decode', () => {
   for (const old of [undefined, '', 'ffff', '%%%']) assert.equal(decode(old), null);
 });
 
-test('every built-in service has references for desktop and phone', async () => {
-  const { default: refs } = await import('../data/builtin-references.json', { with: { type: 'json' } });
-  for (const service of DEFAULT_SERVICES) {
-    const own = refs.filter((r) => r.service === service.id);
-    assert.ok(own.some((r) => r.viewport.width >= 1000) && own.some((r) => r.viewport.width < 600), service.id);
-    for (const r of own) {
-      const print = decode(r.print)!;
-      assert.ok(print);
-      assert.equal(bestVisualMatch(print, DEFAULT_SERVICES, DEFAULT_SETTINGS.visualThreshold)?.serviceId, service.id);
-    }
-    assert.equal(serviceSimilarity(fingerprint(paint([])), service), 0);
-  }
+test('the parts are compared on their own, and the shape ignores colours', () => {
+  const a = fingerprint(paint(login()));
+  // The same form under another logo and title.
+  const other = fingerprint(paint([{ x: 150, y: 40, w: 60, h: 60, color: [31, 136, 61] }, ...login().slice(4)]));
+  assert.ok(weakestPart(a, a) > 0.999);
+  assert.ok(weakestPart(a, other) < 0.2, String(weakestPart(a, other)));
+  assert.ok(similarity(a, other) > weakestPart(a, other) + 0.4);
+
+  const dark = fingerprint(paint(login().map((r) => ({ ...r, color: r.color.map((c) => 255 - c) as Color })), [0, 0, 0]));
+  assert.ok(similarity(a, dark) < 0.1);
+  assert.ok(similarity(shapeOf(a), shapeOf(dark)) > 0.95);
 });

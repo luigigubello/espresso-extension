@@ -17,12 +17,7 @@ import type {
   Verdict,
   VerdictLevel,
 } from './types.ts';
-
-export interface VisualMatch {
-  serviceId: string;
-  serviceName: string;
-  similarity: number;
-}
+import { LOGO_WEIGHT, LOOK_WEIGHT, type VisualMatch } from './visual.ts';
 
 /** A frame of another site that contains the login form. */
 export interface FrameInfo {
@@ -194,8 +189,12 @@ export function evaluate(input: AnalysisInput): Verdict {
 
   // --- Visual -------------------------------------------------------------
   if (input.visual && !legit.length) {
-    const pct = Math.round(input.visual.similarity * 100);
-    add('visual.match', 'critical', 70, t('fVisual', input.visual.serviceName), t('fVisualDetails', input.visual.serviceName, pct));
+    const { serviceName: name, similarity, look, logo } = input.visual;
+    const pct = Math.round(similarity * 100);
+    if (look === 'same') add('visual.match', 'critical', LOOK_WEIGHT.same, t('fVisual', name), t('fVisualDetails', name, pct));
+    if (look === 'recoloured') add('visual.recoloured', 'high', LOOK_WEIGHT.recoloured, t('fRecoloured', name), t('fRecolouredDetails', name));
+    if (look === 'form') add('visual.form', 'low', LOOK_WEIGHT.form, t('fForm', name), t('fFormDetails', name, pct));
+    if (logo) add('visual.logo', 'high', LOGO_WEIGHT, t('fLogo', name), t('fLogoDetails', name));
   }
 
   const score = Math.max(0, f.reduce((s, x) => s + x.weight, 0));
