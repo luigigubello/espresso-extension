@@ -19,12 +19,17 @@ async function main(): Promise<void> {
     verdictBox.textContent = t('noActiveTab');
     return;
   }
+  // The content script runs only on websites: elsewhere there is nothing to analyse or save.
+  const website = /^https?:/.test(tab?.url ?? '');
 
   const refresh = async () => {
     const res = await send({ type: 'get-verdict', tabId });
     const verdict = (current = res.ok ? res.verdict : null);
     $('untrust').hidden = !verdict?.falsePositive;
-    (advanced ? renderVerdict : renderAdvice)(verdictBox, verdict);
+    const nothing = !website && !verdict;
+    $('reanalyze').hidden = $('save-ref').hidden = nothing;
+    if (!nothing) (advanced ? renderVerdict : renderAdvice)(verdictBox, verdict);
+    else verdictBox.replaceChildren(el('span', { className: 'muted', textContent: t('notWebsite') }));
     const bad = verdict?.level === 'suspicious' || verdict?.level === 'dangerous';
     $('save-warning').hidden = !bad;
     // "unknown" is a login that is neither protected already nor suspicious.

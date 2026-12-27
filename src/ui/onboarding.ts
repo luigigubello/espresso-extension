@@ -6,7 +6,8 @@ import { renderModeChoice } from './mode.ts';
 async function refresh(): Promise<void> {
   const ok = await chrome.permissions.contains({ origins: ['<all_urls>'] });
   $('status').textContent = ok ? t('accessGranted') : '';
-  ($('grant') as HTMLButtonElement).disabled = ok;
+  // Chromium grants it at install, Firefox does not: a disabled button looked broken.
+  $('access').hidden = ok;
 }
 
 $('grant').addEventListener('click', async () => {

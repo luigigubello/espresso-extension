@@ -171,6 +171,21 @@ test('the welcome page offers the choice, enhanced by default', async () => {
   await page.close();
 });
 
+test('the welcome page asks for access only when it is missing', async () => {
+  const page = await context.newPage();
+  const url = new URL('/ui/onboarding.html', worker.url()).href;
+  await page.goto(url);
+  await until('access status', async () => (await page.innerText('#status')).startsWith('✓'));
+  assert.equal(await page.isVisible('#grant'), false);
+  // Chromium always grants it to a test browser: answer as Firefox does after the install.
+  await page.addInitScript(() => { chrome.permissions.contains = (async () => false) as typeof chrome.permissions.contains; });
+  await page.goto(url);
+  await until('access button', () => page.isVisible('#grant'));
+  assert.equal(await page.isEnabled('#grant'), true);
+  assert.equal(await page.innerText('#status'), '');
+  await page.close();
+});
+
 test('a login saved on desktop is recognised on another site, on desktop and phone', async () => {
   const port = new URL(base).port;
   await worker.evaluate(() => chrome.storage.local.set({ settings: { localOnly: true } }));
@@ -411,6 +426,27 @@ test('the simple popup gives advice, the advanced one the score', async () => {
   await popup.check('#advanced-view');
   await until('score', async () => (await popup.innerText('#verdict')).includes(`score ${verdict.score}`));
   assert.match(await popup.innerText('#verdict'), /aadcdn/);
+  await popup.close();
+});
+
+test('the popup offers to analyse only websites', async () => {
+  const popup = await context.newPage();
+  const url = new URL('/ui/popup.html', worker.url()).href;
+  // In a tab the popup looks at itself, a page of the extension.
+  await popup.goto(url);
+  await until('explanation', async () => (await popup.innerText('#verdict')).includes('checks only websites'));
+  assert.equal(await popup.isVisible('#reanalyze'), false);
+  await popup.check('#advanced-view');
+  assert.equal(await popup.isVisible('#save-ref'), false);
+  assert.match(await popup.innerText('#verdict'), /checks only websites/);
+  await popup.uncheck('#advanced-view');
+
+  await popup.addInitScript(() => {
+    chrome.tabs.query = (async () => [{ id: 999999, url: 'https://new.test/' }]) as unknown as typeof chrome.tabs.query;
+  });
+  await popup.goto(url);
+  await until('invitation', async () => (await popup.innerText('#verdict')).includes('has not been checked yet'));
+  assert.equal(await popup.isVisible('#reanalyze'), true);
   await popup.close();
 });
 
