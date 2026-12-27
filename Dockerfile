@@ -5,8 +5,8 @@
 # nothing is ever installed in the repository itself.
 
 # The hash covers every architecture. Dependabot updates it, or by hand:
-# docker buildx imagetools inspect node:22-trixie-slim
-FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS dev
+# docker buildx imagetools inspect node:26-trixie-slim
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS dev
 RUN apt-get update \
   && apt-get install -y --no-install-recommends zip \
   && rm -rf /var/lib/apt/lists/*
