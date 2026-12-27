@@ -55,7 +55,7 @@ Security (every page is hostile)
 - False positives are stored per full hostname. Trusting `foo.pages.dev` must not trust `pages.dev`. With a login in a frame of another site only the pair is trusted (`trustKey()`). Each entry keeps the reasons of the alarm (`shared/trust.ts`).
 - `chrome.tabs.sendMessage()` always needs `{ frameId }`: without it, a frame could answer in place of the page.
 - When a login comes from a frame of another site, the allowlist must cover both hosts to lower the score. Learning a page never adds a frame of another site to the login hosts.
-- The user may be signed in to the site to learn, and only they can sign out: the window opened by `learn.ts` waits, without a time limit, until they approve the login page. It must not take the focus. The approval says when to look, not that the page is good.
+- The user may be signed in to the site to learn, and only they can sign out: the window opened by `learn.ts` waits, without a time limit, until they approve the login page. It comes to the front only when it needs the user, who is told before it opens. The approval says when to look, not that the page is good.
 - `learn.ts` must keep refusing pages with a suspicious verdict, and the extension never types credentials to reach the password step.
 - Never add the current site to the login hosts of an existing service by default: the user has to type it.
 - `legitDomains` contains only hosts where credentials are really typed. Never add a domain where users can publish content (`office.com`, `sharepoint.com`, `live.com`, `facebook.com`).
@@ -95,7 +95,8 @@ GitHub Actions
 ## Current state
 
 - Never run against the live RDAP, crt.sh and Cert Spotter servers, in a real Firefox, or on Android. Only their parsers, the linter and Chromium have been exercised.
-- `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. `visualThreshold` was chosen on screenshots of the real Microsoft logins (0.89 or more between layouts and languages) against GitHub, GitLab, Google and synthetic logins (0.77 at most).
+- `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. `visualThreshold` was chosen on screenshots of the real Microsoft logins (0.89 or more between layouts and languages) against GitHub, GitLab, Google and synthetic logins (0.77 at most). The references of the other built-in services reach 0.67 at most with the genuine logins of 12 other sites.
+- Known false alarm: the genuine login of Atlassian is 0.875 like Microsoft, and the visual match alone (70) reaches `dangerousScore`.
 - `cloudflareChallenge` is recorded in `navigation.ts` but not used in the score yet.
-- To do: built-in references for Google, Netflix, Spotify, Facebook, Instagram and TikTok (until then they are recognised only by name and address, or after the user learns them), for the Microsoft password step and dark theme, signed list manifest.
+- To do: built-in references for the password steps and dark themes, signed list manifest.
 - To decide before publishing: final name, Firefox add-on ID (`GECKO_ID` in `scripts/build.mjs`), Firefox `data_collection_permissions`.
