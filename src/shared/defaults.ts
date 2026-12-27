@@ -54,7 +54,79 @@ export const DEFAULT_SERVICES: ProtectedService[] = [
     references: [],
     builtin: true,
   },
+  {
+    id: 'google',
+    name: 'Google',
+    legitDomains: ['accounts.google.com'],
+    brandKeywords: ['google'],
+    titleOnly: true,
+    assetHosts: [],
+    references: [],
+    builtin: true,
+  },
+  {
+    id: 'netflix',
+    name: 'Netflix',
+    legitDomains: ['www.netflix.com'],
+    brandKeywords: ['netflix'],
+    titleOnly: true,
+    assetHosts: ['assets.nflxext.com'],
+    references: [],
+    builtin: true,
+  },
+  {
+    id: 'spotify',
+    name: 'Spotify',
+    legitDomains: ['accounts.spotify.com'],
+    brandKeywords: ['spotify'],
+    titleOnly: true,
+    assetHosts: ['accounts.scdn.co'],
+    references: [],
+    builtin: true,
+  },
+  // Not facebook.com: apps.facebook.com shows apps of other people.
+  {
+    id: 'facebook',
+    name: 'Facebook',
+    legitDomains: ['www.facebook.com', 'm.facebook.com', 'web.facebook.com'],
+    brandKeywords: ['facebook'],
+    titleOnly: true,
+    assetHosts: [],
+    references: [],
+    builtin: true,
+  },
+  {
+    id: 'instagram',
+    name: 'Instagram',
+    legitDomains: ['www.instagram.com'],
+    brandKeywords: ['instagram'],
+    titleOnly: true,
+    assetHosts: [],
+    references: [],
+    builtin: true,
+  },
+  {
+    id: 'tiktok',
+    name: 'TikTok',
+    legitDomains: ['www.tiktok.com'],
+    brandKeywords: ['tiktok'],
+    titleOnly: true,
+    assetHosts: [],
+    references: [],
+    builtin: true,
+  },
 ];
+
+/** Where to learn how the login of a built-in service looks. */
+export const LOGIN_PAGES: Readonly<Record<string, string>> = {
+  microsoft: 'https://login.microsoftonline.com/',
+  google: 'https://accounts.google.com/',
+  netflix: 'https://www.netflix.com/login',
+  spotify: 'https://accounts.spotify.com/login',
+  facebook: 'https://www.facebook.com/login',
+  instagram: 'https://www.instagram.com/accounts/login/',
+  tiktok: 'https://www.tiktok.com/login/phone-or-email/email',
+};
 
 /** Popular URL shorteners and redirectors abused in phishing chains. */
 export const SHORTENERS = [

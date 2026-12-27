@@ -3,9 +3,9 @@
 // Only the visible area of the *active* tab can be captured, so callers must
 // make sure the tab is active (otherwise we would look at another page).
 
-import builtinReferences from '../../data/builtin-references.json' with { type: 'json' };
 import { AREA, decode, encode, fingerprint, IMAGE_H, IMAGE_W, similarity } from '../shared/fingerprint.ts';
 import type { FieldLocation, FrameField, TabMessage } from '../shared/messages.ts';
+import { builtinReferences } from '../shared/references.ts';
 import type { VisualMatch } from '../shared/scoring.ts';
 import type { ProtectedService, VisualReference } from '../shared/types.ts';
 import { frameFields } from './ask.ts';
@@ -110,9 +110,8 @@ export function newReference(capture: CaptureResult, url: string): VisualReferen
 
 /** Similarity with the closest reference of a service, built-in ones included. */
 export function serviceSimilarity(print: Int8Array, service: ProtectedService): number {
-  const builtin = service.builtin ? builtinReferences.filter((r) => r.service === service.id) : [];
   let best = 0;
-  for (const ref of [...builtin, ...service.references]) {
+  for (const ref of [...builtinReferences(service), ...service.references]) {
     const other = decode(ref.print);
     if (other) best = Math.max(best, similarity(print, other));
   }

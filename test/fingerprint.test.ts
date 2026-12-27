@@ -63,14 +63,16 @@ test('encode and decode', () => {
   for (const old of [undefined, '', 'ffff', '%%%']) assert.equal(decode(old), null);
 });
 
-test('Microsoft has built-in references for desktop and phone', async () => {
+test('every built-in service has references for desktop and phone', async () => {
   const { default: refs } = await import('../data/builtin-references.json', { with: { type: 'json' } });
-  const ms = refs.filter((r) => r.service === 'microsoft');
-  assert.ok(ms.some((r) => r.viewport.width >= 1000) && ms.some((r) => r.viewport.width < 600));
-  for (const r of ms) {
-    const print = decode(r.print)!;
-    assert.ok(print);
-    assert.equal(bestVisualMatch(print, DEFAULT_SERVICES, DEFAULT_SETTINGS.visualThreshold)?.serviceId, 'microsoft');
+  for (const service of DEFAULT_SERVICES) {
+    const own = refs.filter((r) => r.service === service.id);
+    assert.ok(own.some((r) => r.viewport.width >= 1000) && own.some((r) => r.viewport.width < 600), service.id);
+    for (const r of own) {
+      const print = decode(r.print)!;
+      assert.ok(print);
+      assert.equal(bestVisualMatch(print, DEFAULT_SERVICES, DEFAULT_SETTINGS.visualThreshold)?.serviceId, service.id);
+    }
+    assert.equal(serviceSimilarity(fingerprint(paint([])), service), 0);
   }
-  assert.equal(serviceSimilarity(fingerprint(paint([])), DEFAULT_SERVICES[0]!), 0);
 });

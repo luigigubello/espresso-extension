@@ -118,11 +118,13 @@ legend { font-weight: 700; padding: 0 6px; margin-left: -6px; }
 .warning { border-left: 4px solid var(--warn); padding-left: 10px; }
 
 /* Lists */
-.service, .editor { background: var(--soft); border-color: var(--line); box-shadow: none; }
-.service { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 14px; }
-.service > :first-child { flex: 1 1 180px; }
-.editor { padding: 16px; }
-.editor h3 { margin: 0; }
+.service { background: var(--soft); border-color: var(--line); box-shadow: none; }
+#services { gap: 8px; }
+details.service > summary { flex-wrap: wrap; gap: 6px 12px; background: transparent; border-bottom-color: var(--line); cursor: pointer; }
+.service > summary > strong { flex: 1 1 120px; }
+details.service > summary::after { margin-left: 0; width: 14px; text-align: center; }
+.hosts { margin: 0; padding-left: 20px; }
+.chip.missing { border-color: var(--line); background: transparent; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { border: 1px solid #a9c4a3; background: #eef5ea; color: #2f5f2b; border-radius: 99px; padding: 1px 9px; font-size: 12px; font-weight: 600; }
 .log { list-style: none; padding: 0; gap: 6px; }
@@ -150,8 +152,7 @@ body:not(.advanced) .advanced-only, body.advanced .simple-only { display: none; 
   .settings, .page { padding: 16px 12px 48px; gap: 16px; }
   .settings .top { flex-wrap: wrap; }
   .settings .top h1 { flex-basis: 70%; }
-  .service .chips { order: 1; flex-basis: 100%; }
-  .service > :first-child { flex-basis: 140px; }
+  .service > summary > .chips { order: 1; flex-basis: 100%; }
   .editor tr { display: grid; grid-template-columns: 1fr auto; padding: 8px 0; border-top: 1px solid var(--line); }
   .editor td, .editor td:first-child { width: auto; border: 0; padding: 0; }
   .editor td:nth-child(2) { grid-row: 2; }

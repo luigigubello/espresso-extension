@@ -21,15 +21,25 @@ export type Request =
       serviceName: string;
       legitDomains: string[];
     }
-  /** Opens the page, as wide as a phone or a computer, and saves how its login looks. */
-  | { type: 'learn-login'; url: string; phone: boolean }
+  /** Opens the page, as wide as each layout, and saves how its login looks. */
+  | { type: 'learn-login'; url: string; layouts: Layout[] }
   /** Opens the page and measures it, without saving anything. */
-  | { type: 'measure-login'; url: string; phone: boolean }
+  | { type: 'measure-login'; url: string; layouts: Layout[] }
+  /** The two above only start: this waits a little for the end. No `layouts` in the answer means not yet. */
+  | { type: 'opened-result'; task: string }
+  /** From the page opened to learn a login: the login is on screen, or open the address again. */
+  | { type: 'login-approved' }
+  | { type: 'login-reopen' }
   | { type: 'update-lists' };
 
 export type Response =
-  | { ok: true; verdict?: Verdict | null; message?: string; sample?: Sample }
+  | { ok: true; verdict?: Verdict | null; message?: string; task?: string; layouts?: LayoutResult[] }
   | { ok: false; error: string };
+
+export type Layout = 'computer' | 'phone';
+
+/** What happened with one layout of a page opened by the extension. */
+export type LayoutResult = { layout: Layout } & ({ ok: true; name?: string; sample?: Sample } | { ok: false; error: string });
 
 /** Messages sent from the background worker to a content script. */
 export type TabMessage =
@@ -40,6 +50,8 @@ export type TabMessage =
   | { type: 'locate'; frames: FrameField[] }
   | { type: 'located' }
   | { type: 'password-attempt' }
+  /** Asks to go to the login page and approve it. `round` changes with each new question. */
+  | { type: 'ask-login'; round: number; texts: { title: string; text: string; problem: string; approve: string; reopen: string } }
   // To a frame.
   | { type: 'frame-signals' }
   | { type: 'locate-in-frame' }

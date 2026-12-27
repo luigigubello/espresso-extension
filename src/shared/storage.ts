@@ -4,6 +4,7 @@
 import { decode } from './fingerprint.ts';
 import { DEFAULT_SERVICES, DEFAULT_SETTINGS } from './defaults.ts';
 import { readTrustedSites } from './trust.ts';
+import { withBuiltins } from './services.ts';
 import type { DomainInfo, NavigationInfo, ProtectedService, Settings, TrustedSite, Verdict } from './types.ts';
 
 const local = () => chrome.storage.local;
@@ -29,7 +30,7 @@ export async function getServices(): Promise<ProtectedService[]> {
   const stored = await getLocal<ProtectedService[] | null>('services', null);
   if (stored) {
     // Drop references saved in a format that this version cannot compare.
-    return stored.map((s) => ({ ...s, references: s.references.filter((r) => decode(r.print)) }));
+    return withBuiltins(stored).map((s) => ({ ...s, references: s.references.filter((r) => decode(r.print)) }));
   }
   await local().set({ services: DEFAULT_SERVICES });
   return structuredClone(DEFAULT_SERVICES);

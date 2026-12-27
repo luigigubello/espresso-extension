@@ -1,8 +1,33 @@
 // Adding protected services. Pure, used by the background and by the settings.
 
+import { DEFAULT_SERVICES } from './defaults.ts';
 import { hostnameOf } from './hostname.ts';
 import { t } from './i18n.ts';
 import type { ProtectedService } from './types.ts';
+
+/**
+ * Built-in services first, including those added after the user installed the
+ * extension. One that the user had already added by hand keeps what it learned.
+ */
+export function withBuiltins(stored: readonly ProtectedService[]): ProtectedService[] {
+  const rest = [...stored];
+  const take = (match: (s: ProtectedService) => boolean) => {
+    const i = rest.findIndex(match);
+    return i < 0 ? undefined : rest.splice(i, 1)[0];
+  };
+  const builtins = DEFAULT_SERVICES.map((d) => {
+    const known = take((s) => s.id === d.id);
+    if (known) return known;
+    const service = structuredClone(d);
+    const own = take((s) => !s.builtin && s.name.toLowerCase() === d.name.toLowerCase());
+    if (own) {
+      addHosts(service, own.legitDomains);
+      service.references = own.references;
+    }
+    return service;
+  });
+  return [...builtins, ...rest];
+}
 
 /** Accepts what people paste: a full address or just a hostname. */
 export function parseLoginUrl(text: string): string | null {

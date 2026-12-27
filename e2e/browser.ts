@@ -116,4 +116,23 @@ export async function bannerButton(page: Page, label: string): Promise<{ x: numb
   return { x: (x1 + x3) / 2, y: (y1 + y3) / 2 };
 }
 
+/** Presses "Approve" in the window opened to learn the login of `host`. */
+export async function approve(host: string, label = 'Approve'): Promise<Page> {
+  const page = await until(`question on ${host}`, async () => {
+    for (const p of context.pages()) {
+      if (new URL(p.url()).hostname === host && (await p.evaluate(() => !!document.querySelector('espresso-approve')).catch(() => false))) return p;
+    }
+    return null;
+  });
+  // Our boxes are hidden for a moment while the page is analysed: a click may go through.
+  const box = await page.$('espresso-approve');
+  await until('answer', async () => {
+    const { x, y } = await bannerButton(page, label);
+    await page.mouse.click(x, y);
+    await new Promise((r) => setTimeout(r, 400));
+    return !(await box?.evaluate((e) => e.isConnected).catch(() => false));
+  });
+  return page;
+}
+
 export const portOf = () => new URL(base).port;

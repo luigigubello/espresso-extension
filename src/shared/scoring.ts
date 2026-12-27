@@ -170,7 +170,7 @@ export function evaluate(input: AnalysisInput): Verdict {
         if (assets[0]) {
           add(`brand.assets.${s.id}`, 'high', 35, t('fAssets', s.name), t('fAssetsDetails', s.name, assets[0]));
         }
-        const kw = findKeywords(`${page.title} ${page.text}`, s.brandKeywords);
+        const kw = findKeywords(s.titleOnly ? page.title : `${page.title} ${page.text}`, s.brandKeywords);
         // Only once: "Continue with Google, Apple, Facebook" is on many honest pages.
         if (kw.length && !mentioned) add(`brand.text.${s.id}`, 'medium', 15, t('fBrand', s.name), t('fBrandDetails', s.name));
         mentioned ||= kw.length > 0;

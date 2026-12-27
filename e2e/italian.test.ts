@@ -36,6 +36,7 @@ test('an Italian browser gets warnings, popup and settings in Italian', async ()
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
   await options.check('#advanced-view');
+  await options.locator('#services .card', { hasText: 'Microsoft' }).locator('summary').click();
   assert.equal(await options.title(), 'Impostazioni di Espresso');
   const text = await options.innerText('body');
   assert.match(text, /Siti di cui ti fidi/);
