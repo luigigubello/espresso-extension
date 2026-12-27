@@ -22,6 +22,7 @@ Usage: ./dev <command>
   remove <pkg>...          remove a dependency
   lock                     refresh package-lock.json from package.json
   icons                    regenerate static/icons
+  version <x.y.z>          change the version of the next release
 
   shell                    shell in the container (no network, source read-only)
   run <cmd> [args...]      any command in that same container
@@ -75,6 +76,7 @@ case $command in
   add) in_container edit npm install --package-lock-only --ignore-scripts --save-dev --save-exact "$@" ;;
   remove) in_container edit npm uninstall --package-lock-only --ignore-scripts "$@" ;;
   lock) in_container edit npm install --package-lock-only --ignore-scripts ;;
+  version) in_container edit npm version --no-git-tag-version --ignore-scripts "${1:?which version? for example 0.2.0}" ;;
   icons) in_container edit npm run --silent icons ;;
   shell) in_container dev bash ;;
   run) in_container dev "$@" ;;

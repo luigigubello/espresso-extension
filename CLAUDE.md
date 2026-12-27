@@ -16,9 +16,10 @@ The host has Docker and git, nothing else. **Never run `npm`, `npx`, `node`, `br
 | `./dev ci` | All of the above plus the zip packages; this is what GitHub runs |
 | `./dev test test/psl.test.ts` | One test file |
 | `./dev add <pkg@version>` / `remove` / `lock` | The only way to change dependencies |
+| `./dev version <x.y.z>` | Changes the version in `package.json` and `package-lock.json`, for the next release |
 | `./dev run <cmd>` | Any other command in the container |
 
-- Containers have no network, a read-only view of the source and can only write `dist/`. The exception is the `edit` service behind `add`, `remove`, `lock` and `icons`. If a command fails with "Read-only file system" or `EAI_AGAIN`, that is the isolation working: do not loosen `compose.yaml` to get past it.
+- Containers have no network, a read-only view of the source and can only write `dist/`. The exception is the `edit` service behind `add`, `remove`, `lock`, `version` and `icons`. If a command fails with "Read-only file system" or `EAI_AGAIN`, that is the isolation working: do not loosen `compose.yaml` to get past it.
 - Dependencies are in `/work/node_modules` inside the image, not in the repository. A `node_modules/` directory in the repository is a mistake (it would shadow the image's and hold binaries for the wrong platform): delete it.
 - Images rebuild by themselves when `Dockerfile`, `package.json` or `package-lock.json` change.
 - If a task needs a new tool, add it to the right stage of `Dockerfile`.
@@ -69,7 +70,8 @@ Detection
 
 GitHub Actions
 - Actions are pinned to a commit SHA with the version in a comment, and the base image in the `Dockerfile` to its digest. `.github/dependabot.yml` proposes the updates.
-- Workflows only read: `contents: read`, nothing publishes to the repository.
+- Workflows only read (`contents: read`), except the `publish` job of `release.yml`. A job that can write must not check out or run repository code.
+- `release.yml` is started by hand from `main`. It publishes one release with the Chrome and the Firefox package (the same for desktop and Android), and fails if the version in `package.json` is not greater than every `v*` tag (`scripts/check-release.sh`). It never changes the version: that is a commit.
 
 ## Code conventions
 
