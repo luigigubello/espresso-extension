@@ -96,3 +96,25 @@ test('services that receive a form or locate the visitor are reported', () => {
   const r = analyzeScript('fetch("https://ipapi.co/json"); form.action = "https://formspree.io/f/x"');
   assert.deepEqual(r.exfiltration, ['ip geolocation', 'form-to-email service']);
 });
+
+test('a script that writes to a Telegram bot is noticed, an example in a help text is not', () => {
+  const writes = (code: string) => analyzeScript(code).exfiltration.includes('telegram bot');
+  const kit = 'fetch("https://api.telegram.org/bot123456:abc/sendMessage")';
+  for (const code of [
+    kit,
+    'fetch("https://api.telegram.org/bot" + token + "/sendMessage")',
+    'fetch(`https://api.telegram.org/bot${token}/sendMessage`)',
+    '"https://api.telegram.org/bot".concat(e, "/sendMessage")',
+    `eval(atob("${btoa(`${kit}; ${'next(); '.repeat(8)}`)}"))`,
+  ]) {
+    assert.equal(writes(code), true, code);
+  }
+  for (const code of [
+    'help = "Use https://api.telegram.org/bot<token>/sendMessage"',
+    'help = "Use https://api.telegram.org/botYOUR_TOKEN/getUpdates"',
+    'help = "https://discord.com/api/webhooks/<webhook-id>/<webhook-token>"',
+    'link = "https://core.telegram.org/bots/api"',
+  ]) {
+    assert.equal(writes(code), false, code);
+  }
+});

@@ -178,6 +178,7 @@ export function evaluate(input: AnalysisInput): Verdict {
   if (loginLike && input.scripts.some((s) => s.cloaking)) add('js.cloaking', 'medium', 20, t('fCloaking'), t('fCloakingDetails'));
   const exfil = [...new Set(input.scripts.flatMap((s) => s.exfiltration))];
   if (exfil.includes('ip geolocation') && loginLike) add('js.geo', 'low', 8, t('fGeo'), t('fGeoDetails'));
+  if (exfil.includes('telegram bot') && loginLike) add('js.exfil-chat', 'high', 40, t('fExfil'), t('fExfilDetails'));
   if (exfil.includes('form-to-email service') && loginLike) add('js.form-mail', 'medium', 15, t('fFormMail'), t('fFormMailDetails'));
   if (input.scripts.some((s) => s.antiDebug >= 3)) add('js.anti-debug', 'low', 8, t('fAntiDebug'), t('fAntiDebugDetails'));
 

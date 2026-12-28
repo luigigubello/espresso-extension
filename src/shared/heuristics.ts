@@ -79,6 +79,8 @@ function revealed(code: string): string {
 
 /** Services that kits use to receive what the user types and to know where they are. */
 const EXFIL_PATTERNS: Array<[string, RegExp]> = [
+  // With the key of a bot, or completed by the code. Help texts show "bot<token>".
+  ['telegram bot', /api\.telegram\.org\/bot(?:\d{6,}:|\$\{|["'`]\s*(?:\+|\.\s*concat\b))/i],
   ['ip geolocation', /ipapi\.co|ip-api\.com|ipinfo\.io|ipify\.org|geoplugin\.net|ipgeolocation\.io|ipwho\.is/i],
   ['form-to-email service', /formspree\.io|formsubmit\.co|getform\.io/i],
 ];
@@ -109,12 +111,13 @@ const UNPACKS = [
  */
 export function analyzeScript(code: string, inline = true): ScriptReport {
   const sample = code.length > 2_000_000 ? code.slice(0, 2_000_000) : code;
+  const readable = revealed(sample);
   return {
     obfuscated:
       UNPACKS.some((re) => re.test(sample)) ||
       (inline && (count(OBFUSCATED_NAME, sample) >= MIN_NAMES || count(ESCAPED_LETTER, sample) >= MIN_ESCAPED)),
-    cloaking: hidesFromScanners(revealed(sample)),
-    exfiltration: EXFIL_PATTERNS.filter(([, re]) => re.test(sample)).map(([n]) => n),
+    cloaking: hidesFromScanners(readable),
+    exfiltration: EXFIL_PATTERNS.filter(([, re]) => re.test(readable)).map(([n]) => n),
     antiDebug: count(/\bdebugger\b/g, sample),
   };
 }

