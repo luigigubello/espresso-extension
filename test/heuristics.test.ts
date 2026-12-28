@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyzeScript, findKeywords, findKeywordsOutside, findPhrases, normalizeText, shannonEntropy } from '../src/shared/heuristics.ts';
+import { analyzeScript, findKeywords, findKeywordsOutside, findPhrases, normalizeText } from '../src/shared/heuristics.ts';
 
 test('normalizeText removes zero-width characters used to split keywords', () => {
   assert.equal(normalizeText('Mi\u200bcro\u200dsoft  Sign\nIn'), 'microsoft sign in');
@@ -28,26 +28,41 @@ test('findPhrases is case insensitive', () => {
   ]);
 });
 
-test('entropy of a constant string is 0', () => {
-  assert.equal(shannonEntropy('aaaa'), 0);
-  assert.ok(shannonEntropy('abcdefgh') > 2.9);
+test('code made unreadable is noticed in the page, not in files', () => {
+  const names = `var ${Array.from({ length: 20 }, (_, i) => `_0x${(0x1a2b + i).toString(16)}`).join('=1,')}=1;`;
+  const letters = `var s="${'\\x61\\u0062'.repeat(25)}";`;
+  for (const code of [names, letters]) {
+    assert.equal(analyzeScript(code).obfuscated, true, code);
+    assert.equal(analyzeScript(code, false).obfuscated, false, 'captchas and tag managers look like this');
+  }
+  for (const code of [
+    'function add(a, b) { return a + b; }\nconsole.log(add(1, 2));',
+    `var data = "${'\\x22\\x3c\\u0026'.repeat(100)}";`, // data with its quotes escaped
+    'var _0x1a2b = 1;',
+  ]) {
+    assert.equal(analyzeScript(code).obfuscated, false, code);
+  }
 });
 
-test('plain code is not flagged as obfuscated', () => {
-  const r = analyzeScript('function add(a, b) { return a + b; }\nconsole.log(add(1, 2));');
-  assert.equal(r.obfuscationScore, 0);
-  assert.equal(r.cloaking, false);
-});
-
-test('obfuscator.io style code is flagged', () => {
-  const ids = Array.from({ length: 30 }, (_, i) => `_0x${(0x1a2b + i).toString(16)}`);
-  const code =
-    `var ${ids.join('=1,')}=1;` +
-    'var s="' + '\\x61\\x62'.repeat(40) + '";' +
-    'eval(atob("YWxlcnQoMSk="));' +
-    'String.fromCharCode(104);atob("aGk=");';
-  const r = analyzeScript(code);
-  assert.ok(r.obfuscationScore >= 0.6, `score ${r.obfuscationScore}`);
+test('code that decodes a text and runs it is noticed everywhere', () => {
+  const obfuscated = (code: string) => analyzeScript(code, false).obfuscated;
+  for (const code of [
+    'eval(atob("YWxlcnQoMSk="))',
+    'new Function(window.atob(p))()',
+    'var p = atob("YWxlcnQoMSk="); eval(p)',
+    'eval(String.fromCharCode(97, 98))',
+    `document.write(unescape("${'%3C'.repeat(200)}"))`,
+  ]) {
+    assert.equal(obfuscated(code), true, code);
+  }
+  for (const code of [
+    'var user = JSON.parse(atob(token)); eval(other)',
+    // The old snippet of Google Analytics.
+    `document.write(unescape("%3Cscript src='" + host + "google-analytics.com/ga.js' type='text/javascript'%3E%3C/script%3E"));`,
+    'name = decodeURIComponent(cookie); setTimeout(run, 100)',
+  ]) {
+    assert.equal(obfuscated(code), false, code);
+  }
 });
 
 test('a script that sends robots away hides the page, one that only looks for them does not', () => {

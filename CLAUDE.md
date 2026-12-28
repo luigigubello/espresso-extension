@@ -69,6 +69,7 @@ Detection
 - Every built-in service needs its logo and references for both the desktop and the phone layout in `data/builtin-references.json`. To create them, use **Open and learn** in the settings and copy `print` from the exported backup.
 - Built-in services whose name is on many honest pages (links to profiles, terms of a captcha) have `titleOnly`. `withBuiltins()` brings new built-in services to those who already use the extension.
 - Looking for robots is not suspicious: 4 of 10 honest logins do it. Only a script that also leaves the page right after (`js.cloaking`) counts, wherever it goes. Scripts are read, never run: `revealed()` decodes escapes and base64 before the search.
+- Unreadable code counts only if it is written in the page: files of captchas and tag managers look obfuscated too. Code that decodes a text and runs it counts everywhere. Test a change on honest logins that were not used to choose it.
 - Missing data is not suspicious. A TLD without RDAP or a lookup that fails adds no points.
 - The age of a domain under a shared platform (private section of the Public Suffix List) means nothing: do not look it up.
 - Every new signal needs a finding with a stable `id`, a `plain` text for the banner and the simple view that a non-technical user understands, a `message` with the details (`fName` and `fNameDetails` in the locale files), and tests for both a page that triggers it and one that does not.
@@ -99,7 +100,6 @@ GitHub Actions
 
 - Tried in Vivaldi on macOS: list downloads, RDAP and **Open and learn** work live. Never run against the live crt.sh and Cert Spotter servers, in a real Firefox, or on Android.
 - `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. The visual thresholds (`visualThreshold`, `visual.ts`) were chosen on the genuine logins of 13 other sites and checked on those of 29 more: none gets any visual point. Of 214 simulated copies 96% get at least a warning. Copies without the logo, or enlarged more than 20%, are the weak spot.
-- `js.obfuscated-light` is a weak signal: libraries, tag managers and reCAPTCHA trigger it on half of the honest logins.
 - `cloudflareChallenge` is recorded in `navigation.ts` but not used in the score yet.
 - To do: built-in references for the password steps and dark themes, signed list manifest.
 - To decide before publishing: final name, Firefox add-on ID (`GECKO_ID` in `scripts/build.mjs`), Firefox `data_collection_permissions`.

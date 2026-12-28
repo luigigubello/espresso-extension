@@ -122,8 +122,8 @@ async function analyzeLocally(tabId: number, signals: PageSignals): Promise<Anal
     frame,
     officialFrame: legit.length ? null : (officialFrames.flatMap((f) => legitServicesFor(f.host, services))[0]?.name ?? null),
     scripts: [
-      ...page.inlineScripts.map((code, i) => analyzeScript(code, `inline #${i + 1}`)),
-      ...page.cachedScripts.map((s) => analyzeScript(s.code, s.url)),
+      ...page.inlineScripts.map((code) => analyzeScript(code)),
+      ...page.cachedScripts.map((s) => analyzeScript(s.code, false)),
     ],
     domain: await domainInfo(hostname, settings, false),
     navigation,
@@ -174,7 +174,7 @@ async function analyzeExternalScripts(urls: string[]): Promise<ScriptReport[]> {
       const cached = scriptCache.get(url);
       if (cached) return cached;
       try {
-        const report = analyzeScript(await fetchText(url, 8000, 1_500_000), url);
+        const report = analyzeScript(await fetchText(url, 8000, 1_500_000), false);
         if (scriptCache.size > 200) scriptCache.clear();
         scriptCache.set(url, report);
         return report;

@@ -40,25 +40,6 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export function shannonEntropy(s: string): number {
-  if (!s.length) return 0;
-  const freq = new Map<number, number>();
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    freq.set(c, (freq.get(c) ?? 0) + 1);
-  }
-  let h = 0;
-  for (const n of freq.values()) {
-    const p = n / s.length;
-    h -= p * Math.log2(p);
-  }
-  return h;
-}
-
-function count(re: RegExp, s: string): number {
-  return s.match(re)?.length ?? 0;
-}
-
 /**
  * Kits look for robots and send them elsewhere, to hide from the scanners. The
  * check alone means nothing: 4 of 10 honest logins have it. Where the robot goes
@@ -102,45 +83,39 @@ const EXFIL_PATTERNS: Array<[string, RegExp]> = [
   ['form-to-email service', /formspree\.io|formsubmit\.co|getform\.io/i],
 ];
 
-export function analyzeScript(code: string, source = 'inline'): ScriptReport {
+function count(re: RegExp, s: string): number {
+  return s.match(re)?.length ?? 0;
+}
+
+/** Names given by javascript-obfuscator, the most common tool: _0x1a2b. */
+const OBFUSCATED_NAME = /\b_0x[0-9a-f]{4,6}\b/gi;
+const MIN_NAMES = 20;
+/** Letters and digits written as \x61 or \u0061. Quotes and symbols are escaped on honest pages too. */
+const ESCAPED_LETTER = /\\(?:x|u00)(?:3\d|[46][1-9a-f]|[57][0-9a])/gi;
+const MIN_ESCAPED = 50;
+
+const DECODE = String.raw`(?:window\s*\.\s*)?(?:atob|unescape|decodeURIComponent|String\s*\.\s*fromCharCode)\s*\(`;
+/** Decodes a text and runs it: eval(atob("…")), or the same in two steps. */
+const UNPACKS = [
+  new RegExp(String.raw`\b(?:eval|Function|setTimeout)\s*\(\s*${DECODE}`),
+  new RegExp(String.raw`\b([\w$]+)\s*=\s*${DECODE}[^;]*;[^{}]{0,300}\b(?:eval|Function)\s*\(\s*\1\s*\)`),
+  // A whole page. Old analytics snippets write a short text this way.
+  new RegExp(String.raw`\bdocument\s*\.\s*write(?:ln)?\s*\(\s*${DECODE}\s*["'\x60][^"'\x60]{500}`),
+];
+
+/**
+ * `inline`: written in the page. Files are not checked for the style of their
+ * code, because honest ones (captchas, tag managers) look obfuscated too.
+ */
+export function analyzeScript(code: string, inline = true): ScriptReport {
   const sample = code.length > 2_000_000 ? code.slice(0, 2_000_000) : code;
-  const lines = sample.split('\n');
-  const longestLine = lines.reduce((m, l) => Math.max(m, l.length), 0);
-  const obfuscatorIdentifiers = count(/\b_0x[0-9a-f]{4,6}\b/gi, sample);
-  const hexEscapes = count(/\\x[0-9a-f]{2}/gi, sample);
-  const evalLike = count(/\beval\s*\(|\bnew\s+Function\s*\(|\bFunction\s*\(\s*["'`]|setTimeout\s*\(\s*["'`]/g, sample);
-  const decoders = count(/\batob\s*\(|String\.fromCharCode|\bunescape\s*\(|decodeURIComponent\s*\(\s*escape/g, sample);
-  const base64Blobs = count(/["'`][A-Za-z0-9+/]{1000,}={0,2}["'`]/g, sample);
-  const antiDebug = count(/\bdebugger\b/g, sample);
-  const exfiltration = EXFIL_PATTERNS.filter(([, re]) => re.test(sample)).map(([n]) => n);
-  const entropy = shannonEntropy(sample.slice(0, 200_000));
-
-  // Weighted evidence of obfuscation, clamped to [0,1].
-  let s = 0;
-  if (obfuscatorIdentifiers >= 20) s += 0.45;
-  else if (obfuscatorIdentifiers >= 5) s += 0.2;
-  if (hexEscapes >= 50) s += 0.2;
-  if (evalLike >= 1) s += 0.15;
-  if (decoders >= 3) s += 0.1;
-  if (base64Blobs >= 1) s += 0.15;
-  if (antiDebug >= 3) s += 0.1;
-  // Minified libraries have long lines too, so only count it with high entropy.
-  if (longestLine > 5000 && entropy > 5.2) s += 0.1;
-
   return {
-    source,
-    length: code.length,
-    entropy,
-    obfuscatorIdentifiers,
-    hexEscapes,
-    evalLike,
-    decoders,
-    longestLine,
-    base64Blobs,
+    obfuscated:
+      UNPACKS.some((re) => re.test(sample)) ||
+      (inline && (count(OBFUSCATED_NAME, sample) >= MIN_NAMES || count(ESCAPED_LETTER, sample) >= MIN_ESCAPED)),
     cloaking: hidesFromScanners(revealed(sample)),
-    exfiltration,
-    antiDebug,
-    obfuscationScore: Math.min(1, s),
+    exfiltration: EXFIL_PATTERNS.filter(([, re]) => re.test(sample)).map(([n]) => n),
+    antiDebug: count(/\bdebugger\b/g, sample),
   };
 }
 

@@ -174,9 +174,7 @@ export function evaluate(input: AnalysisInput): Verdict {
   }
 
   // --- Scripts --------------------------------------------------------------
-  const obf = input.scripts.reduce((m, s) => Math.max(m, s.obfuscationScore), 0);
-  if (obf >= 0.6) add('js.obfuscated', 'medium', 20, t('fObfuscated'), t('fObfuscatedDetails'));
-  else if (obf >= 0.35) add('js.obfuscated-light', 'low', 8, t('fObfuscatedLight'), t('fObfuscatedLightDetails'));
+  if (loginLike && input.scripts.some((s) => s.obfuscated)) add('js.obfuscated', 'medium', 20, t('fObfuscated'), t('fObfuscatedDetails'));
   if (loginLike && input.scripts.some((s) => s.cloaking)) add('js.cloaking', 'medium', 20, t('fCloaking'), t('fCloakingDetails'));
   const exfil = [...new Set(input.scripts.flatMap((s) => s.exfiltration))];
   if (exfil.includes('ip geolocation') && loginLike) add('js.geo', 'low', 8, t('fGeo'), t('fGeoDetails'));
