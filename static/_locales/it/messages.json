@@ -219,6 +219,8 @@
   "fObfuscatedDetails": { "message": "Uno script è reso illeggibile, oppure decodifica un testo e lo esegue." },
   "fCloaking": { "message": "Questa pagina si nasconde agli strumenti che controllano i siti." },
   "fCloakingDetails": { "message": "Uno script cerca i browser automatizzati e li manda su un'altra pagina o la chiude." },
+  "fExfil": { "message": "La pagina può inviare quello che scrivi a una chat privata, come fanno le pagine di phishing." },
+  "fExfilDetails": { "message": "Uno script invia dati a un bot Telegram." },
   "fGeo": { "message": "La pagina cerca di capire dove ti trovi." },
   "fGeoDetails": { "message": "Cerca la posizione dell'IP di chi la visita." },
   "fFormMail": { "message": "Quello che scrivi viene inviato a qualcuno per e-mail." },

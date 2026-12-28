@@ -157,7 +157,7 @@ test('"False alarm?" needs a confirmation on an extension page, and remembers th
 
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
-  await until('list', async () => /trusted\.test[\s\S]*pieces of the Microsoft login/.test(await options.innerText('#false-positives')));
+  await until('list', async () => /trusted\.test[\s\S]*private chat/.test(await options.innerText('#false-positives')));
   await options.close();
   await page.close();
 });

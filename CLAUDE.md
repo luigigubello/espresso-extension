@@ -72,6 +72,7 @@ Detection
 - Unreadable code counts only if it is written in the page: files of captchas and tag managers look obfuscated too. Code that decodes a text and runs it counts everywhere. Test a change on honest logins that were not used to choose it.
 - Missing data is not suspicious. A TLD without RDAP or a lookup that fails adds no points.
 - The age of a domain under a shared platform (private section of the Public Suffix List) means nothing: do not look it up.
+- Telegram bots are common in kits: 365 of 1848 phishing reports on urlquery in December 2026. The address counts only with a key or completed by the code, because help texts contain examples. A rule for Discord webhooks found nothing there and only gave a false alarm.
 - Every new signal needs a finding with a stable `id`, a `plain` text for the banner and the simple view that a non-technical user understands, a `message` with the details (`fName` and `fNameDetails` in the locale files), and tests for both a page that triggers it and one that does not.
 
 GitHub Actions
@@ -98,7 +99,7 @@ GitHub Actions
 
 ## Current state
 
-- Tried in Vivaldi on macOS: list downloads, RDAP and **Open and learn** work live. Never run against the live crt.sh and Cert Spotter servers, in a real Firefox, or on Android.
+- Tried in Vivaldi on macOS: list downloads, RDAP and **Open and learn** work live. crt.sh has answered too. Never run against the live Cert Spotter server, in a real Firefox, or on Android.
 - `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. The visual thresholds (`visualThreshold`, `visual.ts`) were chosen on the genuine logins of 13 other sites and checked on those of 29 more: none gets any visual point. Of 214 simulated copies 96% get at least a warning. Copies without the logo, or enlarged more than 20%, are the weak spot.
 - `cloudflareChallenge` is recorded in `navigation.ts` but not used in the score yet.
 - To do: built-in references for the password steps and dark themes, signed list manifest.
