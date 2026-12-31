@@ -17,7 +17,7 @@ import { readTrustedSites } from '../shared/trust.ts';
 import type { ProtectedService, Settings } from '../shared/types.ts';
 import { initLoginWindow, openLoginWindow } from './add-login.ts';
 import { initCalibration } from './calibrate.ts';
-import { $, el, initPage } from './common.ts';
+import { $, binButton, el, initPage } from './common.ts';
 import { initLanguage } from './language.ts';
 import { renderModeChoice } from './mode.ts';
 import { download } from './pages.ts';
@@ -117,7 +117,7 @@ function editorOf(svc: ProtectedService): Array<Node | string> {
     });
     await renderServices();
   });
-  const row = el('div', { className: 'row' }, save, learnButton(svc), exportButton(svc), ...restoreButton(svc), removeButton(svc), status);
+  const row = el('div', { className: 'row' }, save, exportButton(svc), ...restoreButton(svc), removeButton(svc), status);
 
   return [
     svc.builtin ? '' : el('label', { textContent: t('name') }),
@@ -134,10 +134,10 @@ function editorOf(svc: ProtectedService): Array<Node | string> {
 
 /** The simple view: where this login is official. */
 function summaryOf(svc: ProtectedService): Array<Node | string> {
-  const row = el('div', { className: 'row' }, learnButton(svc), ...(svc.builtin ? [] : [exportButton(svc)]), ...restoreButton(svc), removeButton(svc));
+  const row = el('div', { className: 'row' }, ...(svc.builtin ? [] : [exportButton(svc)]), ...restoreButton(svc), removeButton(svc));
   return [
     el('p', { textContent: t('officialPages') }),
-    el('ul', { className: 'hosts' }, ...svc.legitDomains.map((d) => el('li', {}, el('code', { textContent: d }), ...removeHostButton(svc, d)))),
+    el('ul', { className: 'hosts addresses' }, ...svc.legitDomains.map((d) => el('li', {}, el('code', { textContent: d }), ...removeHostButton(svc, d)))),
     addressForm(svc),
     looks(svc).some(([, ok]) => ok) ? '' : el('p', { className: 'muted', textContent: t('notLearned') }),
     row,
@@ -147,7 +147,7 @@ function summaryOf(svc: ProtectedService): Array<Node | string> {
 /** Not for the last address: without one, the real page would look like a copy. */
 function removeHostButton(svc: ProtectedService, host: string): Array<Node | string> {
   if (svc.legitDomains.length < 2) return [];
-  const remove = el('button', { className: 'link', textContent: t('remove') });
+  const remove = binButton(`${t('remove')} ${host}`);
   remove.addEventListener('click', async () => {
     if (!confirm(t('confirmRemoveAddress', host, svc.name))) return;
     await editServices((all) => {
@@ -156,7 +156,7 @@ function removeHostButton(svc: ProtectedService, host: string): Array<Node | str
     });
     await renderServices();
   });
-  return [' ', remove];
+  return [remove];
 }
 
 /** For a service with the same login page on more than one address. */
@@ -220,17 +220,8 @@ function serviceCard(svc: ProtectedService): HTMLElement {
   return card;
 }
 
-function learnButton(svc: ProtectedService): HTMLElement {
-  const learn = el('button', { className: 'secondary', textContent: t('learnLook') });
-  learn.addEventListener('click', () => {
-    const known = svc.references.find((r) => !r.passwordStep)?.sourceUrl;
-    openLoginWindow(svc.name, (svc.builtin ? SERVICES[svc.id]?.loginPage : null) ?? known ?? `https://${svc.legitDomains[0] ?? ''}/`);
-  });
-  return learn;
-}
-
 function removeButton(svc: ProtectedService): HTMLElement {
-  const remove = el('button', { className: 'secondary', textContent: t('remove') });
+  const remove = el('button', { className: 'danger', textContent: t('remove') });
   remove.addEventListener('click', async () => {
     if (!confirm(t(svc.builtin ? 'stopProtectingBuiltin' : 'stopProtecting', svc.name))) return;
     if (svc.builtin) await protectBuiltin(svc.id, false);
@@ -282,7 +273,7 @@ async function renderTrustedSites(): Promise<void> {
   }
   const table = el('table');
   for (const site of list) {
-    const del = el('button', { className: 'secondary', textContent: t('remove') });
+    const del = el('button', { className: 'danger', textContent: t('remove') });
     del.addEventListener('click', async () => {
       await stopTrusting(site.key);
       await renderTrustedSites();
@@ -346,7 +337,7 @@ async function main(): Promise<void> {
   const proposed = new URLSearchParams(location.hash.slice(1)).get('login');
   if (proposed) {
     $('add').scrollIntoView();
-    await openLoginWindow('', proposed);
+    await openLoginWindow(proposed);
   }
   // A login page visited in another tab may have added a reference.
   chrome.storage.onChanged.addListener((changes) => {

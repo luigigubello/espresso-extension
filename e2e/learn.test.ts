@@ -177,10 +177,6 @@ test('the services are a list, and each one opens with its options', async () =>
   assert.equal(await card.getByText('accounts.google.com').isVisible(), false);
   await card.locator('summary').click();
   assert.equal(await card.getByText('accounts.google.com').isVisible(), true);
-  await card.getByRole('button', { name: 'Learn how it looks' }).click();
-  await until('window', () => options.isVisible('#login-window'));
-  assert.deepEqual([await options.inputValue('#login-name'), await options.inputValue('#login-url')], ['Google', 'https://accounts.google.com/']);
-  await options.keyboard.press('Escape');
   // The other view draws the list again, with the same service open.
   await options.check('#advanced-view');
   await until('editor', () => card.locator('textarea').isVisible());

@@ -25,14 +25,14 @@ function showStep(step: 'how' | 'form'): void {
   $('login-how').hidden = step !== 'how';
   $('login-form').hidden = step !== 'form';
   if (step === 'how') $('login-how-done').focus();
-  else input(input('login-name').value ? 'login-url' : 'login-name').focus();
+  else input('login-name').focus();
 }
 
 /** The first time it explains how it works, then it goes straight to the form. */
-export async function openLoginWindow(name = '', url = ''): Promise<void> {
+export async function openLoginWindow(url = ''): Promise<void> {
   if (dialog().open) return;
   if (!busy) {
-    input('login-name').value = name;
+    input('login-name').value = '';
     input('login-url').value = url;
     showStatus('');
   }

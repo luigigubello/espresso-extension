@@ -18,6 +18,19 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+/** A red bin. `label` says what it removes, for screen readers and on hover. */
+export function binButton(label: string): HTMLButtonElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  path.setAttribute('d', 'M2.5 4h11M6 4V2.5h4V4M4 4l.6 9.5h6.8L12 4M6.7 6.7v4.2M9.3 6.7v4.2');
+  svg.append(path);
+  const button = el('button', { className: 'bin', title: label }, svg);
+  button.setAttribute('aria-label', label);
+  return button;
+}
+
 /** The pages have no text of their own: every page calls this before anything else. */
 export async function initPage(): Promise<void> {
   await loadLanguage();

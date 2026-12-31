@@ -141,7 +141,6 @@
   "community": { "message": "community" },
   "nothingFound": { "message": "Nessun risultato. Puoi aggiungerlo tu con \"Aggiungi nuovo login\"." },
   "notLearned": { "message": "Espresso non conosce ancora l'aspetto di questo login: riconosce le copie solo da nome e indirizzo." },
-  "learnLook": { "message": "Impara il suo aspetto" },
   "howItWorks": { "message": "Come funziona?" },
   "howOpen": { "message": "Espresso apre la pagina di login in una nuova finestra, che viene in primo piano." },
   "howApprove": { "message": "Se sei connesso a quel sito, disconnettiti lì. Quando vedi la pagina di login, premi Approva nel riquadro in basso a sinistra." },

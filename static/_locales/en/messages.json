@@ -141,7 +141,6 @@
   "community": { "message": "community" },
   "nothingFound": { "message": "Nothing found. You can add it yourself with \"Add new login\"." },
   "notLearned": { "message": "Espresso does not know yet how this login looks, so it recognises its copies only by name and address." },
-  "learnLook": { "message": "Learn how it looks" },
   "howItWorks": { "message": "How does it work?" },
   "howOpen": { "message": "Espresso opens the login page in a new window, which comes to the front." },
   "howApprove": { "message": "If you are signed in to that site, sign out there. When you see the login page, press Approve in the box at the bottom left." },

@@ -12,7 +12,7 @@ import { $, el } from './common.ts';
 const MAX_RESULTS = 50;
 
 function row(service: ProtectedService, on: boolean): HTMLElement {
-  const button = el('button', { className: 'secondary', textContent: t(on ? 'remove' : 'add') });
+  const button = el('button', { className: on ? 'danger' : 'secondary', textContent: t(on ? 'remove' : 'add') });
   button.addEventListener('click', async () => {
     if (on && !confirm(t('stopProtectingBuiltin', service.name))) return;
     await protectBuiltin(service.id, !on);
