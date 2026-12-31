@@ -4,6 +4,7 @@ export const DEFAULT_SETTINGS: Settings = {
   language: '',
   advancedView: false,
   knowsHowToAdd: false,
+  removedServices: [],
   localOnly: false,
   disableListUpdates: false,
   rdap: true,

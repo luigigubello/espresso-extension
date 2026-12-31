@@ -121,6 +121,7 @@ test('another address can be added to a service of the user, and taken away', as
   await add('https://library-books.test/in?user=1', 'accept');
   await until('address', async () => (await hosts()).length === 2);
   assert.deepEqual(await hosts(), ['my.library.test', 'library-books.test']);
+  options.once('dialog', (d) => void d.accept());
   await card.locator('li', { hasText: 'library-books.test' }).getByRole('button').click();
   await until('removed', async () => (await hosts()).length === 1);
   await options.close();
@@ -140,8 +141,6 @@ test('the services are a list, and each one opens with its options', async () =>
   await until('window', () => options.isVisible('#login-window'));
   assert.deepEqual([await options.inputValue('#login-name'), await options.inputValue('#login-url')], ['Google', 'https://accounts.google.com/']);
   await options.keyboard.press('Escape');
-  assert.equal(await card.getByRole('button', { name: 'Remove' }).count(), 0, 'built-in services stay');
-  assert.equal(await card.getByRole('button', { name: 'Add address' }).count(), 0);
   // The other view draws the list again, with the same service open.
   await options.check('#advanced-view');
   await until('editor', () => card.locator('textarea').isVisible());
@@ -156,5 +155,51 @@ test('the popup opens the window with the address of the current tab', async () 
   await until('window', () => options.isVisible('#login-window'));
   assert.equal(await options.inputValue('#login-url'), 'https://login.teabank.test/in?a=1');
   assert.equal(await options.inputValue('#login-name'), '');
+  await options.close();
+});
+
+test('the user can change the addresses of a built-in service, remove it and bring it back', async () => {
+  const google = () => worker.evaluate(async () => {
+    const { services } = await chrome.storage.local.get('services');
+    return (services as Array<{ id: string; legitDomains: string[] }>).find((s) => s.id === 'google')?.legitDomains;
+  });
+  const options = await context.newPage();
+  const asked: string[] = [];
+  options.on('dialog', (d) => (asked.push(d.message()), void d.accept()));
+  await options.goto(new URL('/ui/options.html', worker.url()).href);
+  const card = options.locator('#services .card', { hasText: 'Google' });
+  await card.locator('summary').click();
+  await card.locator('input').fill('https://sso.company.test/google');
+  await card.getByRole('button', { name: 'Add address' }).click();
+  await until('address', async () => (await google())?.length === 2);
+  await card.locator('li', { hasText: 'accounts.google.com' }).getByRole('button').click();
+  await until('removed', async () => (await google())?.join() === 'sso.company.test');
+  assert.match(asked[1]!, /Espresso will warn you there as if it were a copy/);
+  await card.getByRole('button', { name: 'Restore original addresses' }).click();
+  await until('restored', async () => (await google())?.join() === 'accounts.google.com');
+  assert.equal(await card.getByRole('button', { name: 'Restore original addresses' }).count(), 0);
+
+  // The advanced view refuses what would break the service or make too much official.
+  await options.check('#advanced-view');
+  await until('editor', () => card.locator('textarea').isVisible());
+  for (const [text, error] of [['', /at least one address/], ['accounts.google.com\ntwo words', /two words: This is not/], ['co.uk', /shared by many sites/]] as const) {
+    await card.locator('textarea').fill(text);
+    await card.getByRole('button', { name: 'Save', exact: true }).click();
+    await until('error', async () => error.test(await card.locator('.status').innerText()));
+  }
+  assert.deepEqual(await google(), ['accounts.google.com']);
+  await options.uncheck('#advanced-view');
+
+  await until('list', () => card.getByRole('button', { name: 'Add address' }).isVisible());
+  await card.locator('.row').getByRole('button', { name: 'Remove' }).click();
+  await until('gone', async () => (await card.count()) === 0);
+  assert.equal(await google(), undefined);
+  await options.reload(); // it does not come back by itself
+  await until('listed as removed', async () => /Not protected.*Google/s.test(await options.innerText('#removed')));
+  assert.equal(await card.count(), 0);
+  await options.click('#removed button');
+  await until('back', async () => (await card.count()) === 1);
+  assert.deepEqual(await google(), ['accounts.google.com']);
+  assert.equal(await options.isVisible('#removed'), false);
   await options.close();
 });

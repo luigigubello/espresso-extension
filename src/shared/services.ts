@@ -8,15 +8,17 @@ import type { ProtectedService } from './types.ts';
 /**
  * Built-in services first, including those added after the user installed the
  * extension. One that the user had already added by hand keeps what it learned.
+ * Not those that the user removed, by id.
  */
-export function withBuiltins(stored: readonly ProtectedService[]): ProtectedService[] {
+export function withBuiltins(stored: readonly ProtectedService[], removed: readonly string[] = []): ProtectedService[] {
   const rest = [...stored];
   const take = (match: (s: ProtectedService) => boolean) => {
     const i = rest.findIndex(match);
     return i < 0 ? undefined : rest.splice(i, 1)[0];
   };
-  const builtins = DEFAULT_SERVICES.map((d) => {
+  const builtins = DEFAULT_SERVICES.flatMap((d) => {
     const known = take((s) => s.id === d.id);
+    if (removed.includes(d.id)) return [];
     if (known) return known;
     const service = structuredClone(d);
     const own = take((s) => !s.builtin && s.name.toLowerCase() === d.name.toLowerCase());

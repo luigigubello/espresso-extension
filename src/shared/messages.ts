@@ -23,7 +23,7 @@ export type Request =
     }
   /** Opens the page, as wide as each layout, and saves how its login looks. `name` is the service. */
   | { type: 'learn-login'; url: string; name: string; layouts: Layout[] }
-  /** Another official address of a service added by the user. */
+  /** Another official address of a service. */
   | { type: 'add-login-host'; serviceId: string; host: string }
   /** Opens the page and measures it, without saving anything. */
   | { type: 'measure-login'; url: string; layouts: Layout[] }

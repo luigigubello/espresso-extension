@@ -2,7 +2,7 @@
 // both of which expose the promise based `chrome.*` namespace.
 
 import { decode } from './fingerprint.ts';
-import { DEFAULT_SERVICES, DEFAULT_SETTINGS } from './defaults.ts';
+import { DEFAULT_SETTINGS } from './defaults.ts';
 import { readTrustedSites } from './trust.ts';
 import { withBuiltins } from './services.ts';
 import type { DomainInfo, NavigationInfo, ProtectedService, Settings, TrustedSite, Verdict } from './types.ts';
@@ -27,13 +27,9 @@ export async function saveSettings(s: Partial<Settings>): Promise<void> {
 }
 
 export async function getServices(): Promise<ProtectedService[]> {
-  const stored = await getLocal<ProtectedService[] | null>('services', null);
-  if (stored) {
-    // Drop references saved in a format that this version cannot compare.
-    return withBuiltins(stored).map((s) => ({ ...s, references: s.references.filter((r) => decode(r.print)) }));
-  }
-  await local().set({ services: DEFAULT_SERVICES });
-  return structuredClone(DEFAULT_SERVICES);
+  const [stored, { removedServices }] = await Promise.all([getLocal<ProtectedService[]>('services', []), getSettings()]);
+  // Drop references saved in a format that this version cannot compare.
+  return withBuiltins(stored, removedServices).map((s) => ({ ...s, references: s.references.filter((r) => decode(r.print)) }));
 }
 
 export async function saveServices(services: ProtectedService[]): Promise<void> {
@@ -52,6 +48,15 @@ export function editServices<T>(change: (services: ProtectedService[]) => T): Pr
     await saveServices(services);
     return result;
   }) as Promise<T>;
+}
+
+/** Stops protecting a built-in service, or protects it again as it was at the start. */
+export async function protectBuiltin(id: string, on: boolean): Promise<void> {
+  await navigator.locks.request('removed', async () => {
+    const others = (await getSettings()).removedServices.filter((r) => r !== id);
+    await saveSettings({ removedServices: on ? others : [...others, id] });
+  });
+  await editServices(() => {}); // saves the new list, which open pages are waiting for
 }
 
 /** Sites are trusted per full hostname, never per registrable domain (see trustKey()). */

@@ -63,6 +63,17 @@ test('an update brings the new built-in services and keeps what the user has', (
   assert.deepEqual(withBuiltins(all), all);
 });
 
+test('a built-in service that the user removed stays away until they want it back', () => {
+  const services = withBuiltins(DEFAULT_SERVICES, ['google', 'unknown']);
+  assert.equal(services.length, DEFAULT_SERVICES.length - 1);
+  assert.equal(services.some((s) => s.id === 'google'), false);
+  // A service of the user with that name is theirs, and is not touched.
+  const own = addService(services, 'Google', ['login.company.example']);
+  assert.deepEqual(withBuiltins(services, ['google']).at(-1), own);
+  assert.deepEqual(withBuiltins([], []).map((s) => s.id), DEFAULT_SERVICES.map((s) => s.id));
+  assert.deepEqual(withBuiltins([], DEFAULT_SERVICES.map((s) => s.id)), []);
+});
+
 test('every built-in service has a login page, on one of its hosts', () => {
   assert.deepEqual(Object.keys(LOGIN_PAGES).sort(), DEFAULT_SERVICES.map((s) => s.id).sort());
   for (const s of DEFAULT_SERVICES) assert.ok(matchesAny(hostnameOf(LOGIN_PAGES[s.id]!)!, s.legitDomains), s.id);

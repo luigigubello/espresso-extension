@@ -8,10 +8,11 @@ import {
   getServices,
   getSettings,
   getTrustedSites,
+  protectBuiltin,
   saveSettings,
   stopTrusting,
 } from '../shared/storage.ts';
-import { LOGIN_PAGES } from '../shared/defaults.ts';
+import { DEFAULT_SERVICES, LOGIN_PAGES } from '../shared/defaults.ts';
 import { builtinReferences } from '../shared/references.ts';
 import { readTrustedSites } from '../shared/trust.ts';
 import type { ProtectedService, Settings } from '../shared/types.ts';
@@ -96,16 +97,26 @@ function editorOf(svc: ProtectedService): Array<Node | string> {
   }
 
   const save = el('button', { textContent: t('save') });
+  const status = el('span', { className: 'status' });
   save.addEventListener('click', async () => {
+    const lines = domains.value.split('\n').map((d) => d.trim().replace(/^\*\./, '')).filter(Boolean);
+    const hosts = lines.map((line) => hostnameOf(parseLoginUrl(line) ?? ''));
+    const wrong = hosts.indexOf(null);
+    if (wrong >= 0) return void (status.textContent = `${lines[wrong]}: ${t('notAnAddress')}`);
+    if (!hosts.length) return void (status.textContent = t('errNoHost'));
+    // Checked one by one. Those already there are not checked again.
+    for (const host of hosts) {
+      const res = svc.legitDomains.includes(host!) ? null : await send({ type: 'add-login-host', serviceId: svc.id, host: host! });
+      if (res && !res.ok) return void (status.textContent = res.error);
+    }
     await edit((s) => {
       s.name = name.value.trim() || s.name;
-      s.legitDomains = domains.value.split('\n').map((d) => d.trim().toLowerCase()).filter(Boolean);
+      s.legitDomains = [...new Set(hosts as string[])];
       s.brandKeywords = keywords.value.split(',').map((k) => k.trim().toLowerCase()).filter(Boolean);
     });
     await renderServices();
   });
-  const row = el('div', { className: 'row' }, save, learnButton(svc));
-  if (!svc.builtin) row.append(removeButton(svc));
+  const row = el('div', { className: 'row' }, save, learnButton(svc), ...restoreButton(svc), removeButton(svc), status);
 
   return [
     svc.builtin ? '' : el('label', { textContent: t('name') }),
@@ -120,14 +131,13 @@ function editorOf(svc: ProtectedService): Array<Node | string> {
   ];
 }
 
-/** The simple view: where this login is official, and nothing to break. */
+/** The simple view: where this login is official. */
 function summaryOf(svc: ProtectedService): Array<Node | string> {
-  const row = el('div', { className: 'row' }, learnButton(svc));
-  if (!svc.builtin) row.append(removeButton(svc));
+  const row = el('div', { className: 'row' }, learnButton(svc), ...restoreButton(svc), removeButton(svc));
   return [
     el('p', { textContent: t('officialPages') }),
     el('ul', { className: 'hosts' }, ...svc.legitDomains.map((d) => el('li', {}, el('code', { textContent: d }), ...removeHostButton(svc, d)))),
-    svc.builtin ? '' : addressForm(svc),
+    addressForm(svc),
     looks(svc).some(([, ok]) => ok) ? '' : el('p', { className: 'muted', textContent: t('notLearned') }),
     row,
   ];
@@ -135,9 +145,10 @@ function summaryOf(svc: ProtectedService): Array<Node | string> {
 
 /** Not for the last address: without one, the real page would look like a copy. */
 function removeHostButton(svc: ProtectedService, host: string): Array<Node | string> {
-  if (svc.builtin || svc.legitDomains.length < 2) return [];
+  if (svc.legitDomains.length < 2) return [];
   const remove = el('button', { className: 'link', textContent: t('remove') });
   remove.addEventListener('click', async () => {
+    if (!confirm(t('confirmRemoveAddress', host, svc.name))) return;
     await editServices((all) => {
       const current = all.find((s) => s.id === svc.id);
       if (current && current.legitDomains.length > 1) current.legitDomains = current.legitDomains.filter((d) => d !== host);
@@ -219,17 +230,45 @@ function learnButton(svc: ProtectedService): HTMLElement {
 function removeButton(svc: ProtectedService): HTMLElement {
   const remove = el('button', { className: 'secondary', textContent: t('remove') });
   remove.addEventListener('click', async () => {
-    if (!confirm(t('stopProtecting', svc.name))) return;
-    await editServices((all) => void all.splice(0, all.length, ...all.filter((s) => s.id !== svc.id)));
+    if (!confirm(t(svc.builtin ? 'stopProtectingBuiltin' : 'stopProtecting', svc.name))) return;
+    if (svc.builtin) await protectBuiltin(svc.id, false);
+    else await editServices((all) => void all.splice(0, all.length, ...all.filter((s) => s.id !== svc.id)));
     await renderServices();
   });
   return remove;
 }
 
+/** Only when the user changed the addresses of a built-in service. What it learned stays. */
+function restoreButton(svc: ProtectedService): HTMLElement[] {
+  const original = DEFAULT_SERVICES.find((s) => svc.builtin && s.id === svc.id)?.legitDomains;
+  if (!original || [...original].sort().join() === [...svc.legitDomains].sort().join()) return [];
+  const restore = el('button', { className: 'secondary', textContent: t('restoreAddresses') });
+  restore.addEventListener('click', async () => {
+    await editServices((all) => {
+      const current = all.find((s) => s.id === svc.id);
+      if (current) current.legitDomains = [...original];
+    });
+    await renderServices();
+  });
+  return [restore];
+}
+
+/** Built-in services that the user removed, to bring them back. */
+function removedRow(svc: ProtectedService): HTMLElement {
+  const restore = el('button', { className: 'link', textContent: t('restore') });
+  restore.addEventListener('click', async () => {
+    await protectBuiltin(svc.id, true);
+    await renderServices();
+  });
+  return el('li', {}, svc.name, ' ', restore);
+}
+
 async function renderServices(): Promise<void> {
-  const services = await getServices();
+  const [services, { removedServices }] = await Promise.all([getServices(), getSettings()]);
   editing = false;
   $('services').replaceChildren(...services.map(serviceCard));
+  const removed = DEFAULT_SERVICES.filter((s) => removedServices.includes(s.id));
+  $('removed').replaceChildren(...(removed.length ? [el('p', { className: 'muted', textContent: t('notProtected') }), el('ul', { className: 'hosts' }, ...removed.map(removedRow))] : []));
 }
 
 async function renderTrustedSites(): Promise<void> {

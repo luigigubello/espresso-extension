@@ -76,14 +76,13 @@ export function learnLogin(address: string, serviceName: string, layouts: readon
 
 /**
  * The user says that it has the same login. It is not opened to check it: it would
- * look like a copy of the service, because it is one. Not for built-in services,
- * whose addresses change only in the advanced view.
+ * look like a copy of the service, because it is one.
  */
 export async function addLoginHost(serviceId: string, host: string): Promise<void> {
   // "co.uk" or "pages.dev" would make official the sites of everybody there.
   if (!isIpAddress(host) && !(await suffixInfo(host)).registrableDomain) throw new Error(t('errSuffix', host));
   await editServices((services) => {
-    const service = services.find((s) => s.id === serviceId && !s.builtin);
+    const service = services.find((s) => s.id === serviceId);
     if (service) addHosts(service, [host]);
   });
 }
