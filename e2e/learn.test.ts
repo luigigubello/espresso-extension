@@ -127,6 +127,46 @@ test('another address can be added to a service of the user, and taken away', as
   await options.close();
 });
 
+test('a service can be exported, removed and imported again', async () => {
+  const options = await context.newPage();
+  await options.goto(new URL('/ui/options.html', worker.url()).href);
+  const card = options.locator('#services .card', { hasText: 'Library' });
+  await card.locator('summary').click();
+  const [download] = await Promise.all([options.waitForEvent('download'), card.getByRole('button', { name: 'Export' }).click()]);
+  assert.equal(download.suggestedFilename(), 'library.json');
+  const text = readFileSync(await download.path(), 'utf8');
+  const saved = JSON.parse(text);
+  assert.deepEqual([saved.format, saved.name, saved.legitDomains], ['espresso-service/1', 'Library', ['my.library.test']]);
+  assert.ok(saved.references.length >= 2);
+
+  const choose = (content: string) => options.setInputFiles('#import-service', { name: 'service.json', mimeType: 'application/json', buffer: Buffer.from(content) });
+  await choose('{"format": "espresso-backup/1"}');
+  await until('refused', async () => /does not contain a service/.test((await options.textContent('#learn-status')) ?? ''));
+  await choose(text);
+  await until('question', () => options.isVisible('#import-window'));
+  assert.match(await options.innerText('#import-window'), /Add Library\?.*my\.library\.test/s);
+  await options.click('#import-add');
+  await until('already there', async () => /Library is already/.test((await options.textContent('#import-status')) ?? ''));
+  await options.click('#import-close');
+
+  options.once('dialog', (d) => void d.accept());
+  await card.getByRole('button', { name: 'Remove' }).click();
+  await until('removed', async () => (await card.count()) === 0);
+  // A shared suffix would make everybody's sites official.
+  await choose(text.replaceAll('my.library.test', 'pages.dev'));
+  await until('question', () => options.isVisible('#import-window'));
+  await options.click('#import-add');
+  await until('refused', async () => /pages\.dev is shared/.test((await options.textContent('#import-status')) ?? ''));
+  await options.click('#import-close');
+  await choose(text);
+  await until('question', () => options.isVisible('#import-window'));
+  await options.click('#import-add');
+  await until('back', async () => (await card.count()) === 1);
+  assert.equal(await options.isVisible('#import-window'), false);
+  assert.equal(await card.locator('.chip.missing').count(), 0, 'it knows both layouts');
+  await options.close();
+});
+
 test('the services are a list, and each one opens with its options', async () => {
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
@@ -196,9 +236,24 @@ test('the user can change the addresses of a built-in service, remove it and bri
   assert.equal(await google(), undefined);
   await options.reload(); // it does not come back by itself
   await until('listed as removed', async () => /Not protected.*Google/s.test(await options.innerText('#removed')));
+  await addLogin(options, 'My Google', 'https://accounts.google.com/');
+  await until('known', async () => /already knows this login: it is Google/.test((await options.textContent('#login-status')) ?? ''));
+  await options.click('#login-close');
   assert.equal(await card.count(), 0);
+  // From here, or from the search.
   await options.click('#removed button');
   await until('back', async () => (await card.count()) === 1);
+  await options.click('#search-services');
+  await until('all', async () => (await options.locator('#search-results li').count()) >= 7);
+  await options.fill('#search', 'nothing like this');
+  await until('none', () => options.getByText('Nothing found').isVisible());
+  await options.fill('#search', 'accounts.google');
+  const result = options.locator('#search-results li', { hasText: 'Google' });
+  await result.getByRole('button', { name: 'Remove' }).click();
+  await until('gone', async () => (await card.count()) === 0);
+  await result.getByRole('button', { name: 'Add' }).click();
+  await until('back', async () => (await card.count()) === 1);
+  await options.click('#search-close');
   assert.deepEqual(await google(), ['accounts.google.com']);
   assert.equal(await options.isVisible('#removed'), false);
   await options.close();

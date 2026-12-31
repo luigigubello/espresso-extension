@@ -104,7 +104,8 @@ export function evaluate(input: AnalysisInput): Verdict {
   if (loginLike && !legit.length) {
     for (const s of input.services) {
       const part = sites.map((site) => imitation(site, s)).find(Boolean);
-      if (part) add(`domain.lookalike.${s.id}`, 'high', 30, t('fLookalike', s.name, part));
+      // Only once: services may share a name or a keyword.
+      if (part && !f.some((x) => x.id.startsWith('domain.lookalike.'))) add(`domain.lookalike.${s.id}`, 'high', 30, t('fLookalike', s.name, part));
     }
   }
   const platform = sites.map((site) => site.domain?.sharedPlatform).find(Boolean);
@@ -162,10 +163,12 @@ export function evaluate(input: AnalysisInput): Verdict {
       let mentioned = false;
       for (const s of input.services) {
         const assets = page.resourceHosts.filter((h) => matchesAny(h, s.assetHosts));
-        if (assets[0]) {
+        if (assets[0] && !f.some((x) => x.id.startsWith('brand.assets.'))) {
           add(`brand.assets.${s.id}`, 'high', 35, t('fAssets', s.name), t('fAssetsDetails', s.name, assets[0]));
         }
-        const kw = [...findKeywords(page.title, s.brandKeywords), ...(s.titleOnly ? [] : findKeywordsOutside(page.text, page.buttons, s.brandKeywords))];
+        // A short word may be anywhere in a text.
+        const inText = s.titleOnly ? [] : s.brandKeywords.filter((k) => k.length >= 5);
+        const kw = [...findKeywords(page.title, s.brandKeywords), ...findKeywordsOutside(page.text, page.buttons, inText)];
         // Only once: an honest page may name many of them.
         if (kw.length && !mentioned) add(`brand.text.${s.id}`, 'medium', 15, t('fBrand', s.name), t('fBrandDetails', s.name));
         mentioned ||= kw.length > 0;

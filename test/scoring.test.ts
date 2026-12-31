@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_SERVICES, DEFAULT_SETTINGS } from '../src/shared/defaults.ts';
+import { DEFAULT_SETTINGS } from '../src/shared/defaults.ts';
+import { DEFAULT_SERVICES } from '../src/shared/services.ts';
 import { analyzeScript } from '../src/shared/heuristics.ts';
 import { evaluate, type AnalysisInput } from '../src/shared/scoring.ts';
 import type { PageSignals } from '../src/shared/types.ts';
@@ -47,6 +48,8 @@ function input(over: Partial<AnalysisInput> = {}): AnalysisInput {
     ...over,
   };
 }
+
+const microsoft = DEFAULT_SERVICES.find((s) => s.id === 'microsoft')!;
 
 test('an ordinary page without a login form is safe', () => {
   assert.equal(evaluate(input()).level, 'safe');
@@ -217,7 +220,7 @@ test('a login on an address that imitates a brand is reported', () => {
 });
 
 test('the suffix of a shared platform does not count as an imitation', () => {
-  const github = { ...structuredClone(DEFAULT_SERVICES[0]!), id: 'gh', name: 'GitHub', legitDomains: ['github.com'], brandKeywords: ['github'] };
+  const github = { ...structuredClone(microsoft), id: 'gh', name: 'GitHub', legitDomains: ['github.com'], brandKeywords: ['github'] };
   const run = (hostname: string) =>
     evaluate(
       input({
@@ -233,7 +236,7 @@ test('the suffix of a shared platform does not count as an imitation', () => {
 });
 
 test('the names on social login buttons do not add up', () => {
-  const service = (name: string) => ({ ...structuredClone(DEFAULT_SERVICES[0]!), id: name, name, legitDomains: [`${name}.invalid`], brandKeywords: [name], assetHosts: [] });
+  const service = (name: string) => ({ ...structuredClone(microsoft), id: name, name, legitDomains: [`${name}.invalid`], brandKeywords: [name], assetHosts: [] });
   const run = (text: string) =>
     evaluate(input({ page: signals({ hasPasswordField: true, text }), services: ['google', 'apple', 'facebook'].map(service) }));
   const v = run('continue with google continue with apple continue with facebook');
@@ -300,4 +303,19 @@ test('a login page that writes to a Telegram bot is suspicious, a contact form i
   };
   assert.deepEqual(run({ hasPasswordField: true }), ['suspicious', 40]);
   assert.deepEqual(run({ text: 'write to us' }), ['safe', 0]);
+});
+
+test('services with a keyword or a host in common do not add up', () => {
+  const twin = { ...structuredClone(microsoft), id: 'twin', name: 'Twin' };
+  const page = signals({ hasPasswordField: true, title: 'Microsoft', resourceHosts: ['aadcdn.msauth.net'] });
+  const site = { hostname: 'microsoft-login.invalid', registrableDomain: 'microsoft-login.invalid', page };
+  assert.equal(evaluate(input({ ...site, services: [microsoft, twin] })).score, evaluate(input({ ...site, services: [microsoft] })).score);
+});
+
+test('a short name counts in the title, not anywhere in the text', () => {
+  const services = [{ ...structuredClone(microsoft), id: 'tea', name: 'Tea', brandKeywords: ['tea'], assetHosts: [] }];
+  const mentions = (title: string, text: string) =>
+    evaluate(input({ services, page: signals({ hasPasswordField: true, title, text }) })).findings.some((x) => x.id === 'brand.text.tea');
+  assert.equal(mentions('Tea login', ''), true);
+  assert.equal(mentions('Login', 'have a cup of tea'), false);
 });

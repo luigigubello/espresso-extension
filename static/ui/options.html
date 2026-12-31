@@ -58,7 +58,10 @@
     <div id="removed" class="stack"></div>
     <h3 id="add" data-i18n="addLogins"></h3>
     <p class="muted" data-i18n="addLoginsText"></p>
-    <div class="row"><button id="new-login" data-i18n="addNewLogin"></button></div>
+    <div class="row"><button id="new-login" data-i18n="addNewLogin"></button>
+      <button id="search-services" class="secondary" data-i18n="searchServices"></button>
+      <label class="button secondary"><input type="file" id="import-service" accept="application/json"><span data-i18n="importService"></span></label>
+    </div>
     <p id="learn-status" class="status" role="status"></p>
     <details class="help">
       <summary data-i18n="howItWorks"></summary>
@@ -120,6 +123,26 @@
     <p class="muted"><span data-i18n="addNote"></span> <button id="login-help" type="button" class="link" data-i18n="howItWorks"></button></p>
     <p id="login-status" class="status" role="status"></p>
   </form>
+</dialog>
+
+<dialog id="search-window" class="card" aria-labelledby="search-title">
+  <h2 id="search-title" data-i18n="searchServices"></h2>
+  <p class="muted" data-i18n="searchText"></p>
+  <label for="search" data-i18n="searchLabel"></label>
+  <input type="text" id="search" autocomplete="off" autocapitalize="none" spellcheck="false">
+  <ul id="search-results" class="log"></ul>
+  <div class="row"><button id="search-close" class="secondary" data-i18n="close"></button></div>
+</dialog>
+
+<dialog id="import-window" class="card" aria-labelledby="import-title">
+  <h2 id="import-title"></h2>
+  <p data-i18n="importText"></p>
+  <ul id="import-hosts" class="hosts"></ul>
+  <div class="row">
+    <button id="import-add" data-i18n="add"></button>
+    <button id="import-close" class="secondary" data-i18n="close"></button>
+  </div>
+  <p id="import-status" class="status" role="status"></p>
 </dialog>
 <script src="options.js"></script>
 </body>

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_SERVICES, DEFAULT_SETTINGS } from '../src/shared/defaults.ts';
+import { DEFAULT_SETTINGS } from '../src/shared/defaults.ts';
+import { builtinReferences, DEFAULT_SERVICES } from '../src/shared/services.ts';
 import { decode, encode, GRID_H, GRID_W } from '../src/shared/fingerprint.ts';
 import { decodeLogo } from '../src/shared/logo.ts';
-import { builtinReferences } from '../src/shared/references.ts';
 import type { ProtectedService } from '../src/shared/types.ts';
 import { bestVisualMatch, closestService, serviceSimilarity, type Look } from '../src/shared/visual.ts';
 

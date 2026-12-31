@@ -1,6 +1,6 @@
 import { dateLocale, errorText, t } from '../shared/i18n.ts';
 import { hostnameOf } from '../shared/hostname.ts';
-import { parseLoginUrl } from '../shared/services.ts';
+import { BUILTIN_SERVICES, builtinReferences, DEFAULT_SERVICES, parseLoginUrl } from '../shared/services.ts';
 import { send } from '../shared/messages.ts';
 import {
   editServices,
@@ -12,8 +12,7 @@ import {
   saveSettings,
   stopTrusting,
 } from '../shared/storage.ts';
-import { DEFAULT_SERVICES, LOGIN_PAGES } from '../shared/defaults.ts';
-import { builtinReferences } from '../shared/references.ts';
+import { SERVICES } from '../shared/builtin-services.ts';
 import { readTrustedSites } from '../shared/trust.ts';
 import type { ProtectedService, Settings } from '../shared/types.ts';
 import { initLoginWindow, openLoginWindow } from './add-login.ts';
@@ -22,6 +21,8 @@ import { $, el, initPage } from './common.ts';
 import { initLanguage } from './language.ts';
 import { renderModeChoice } from './mode.ts';
 import { download } from './pages.ts';
+import { initSearch } from './search.ts';
+import { exportButton, initImport } from './share.ts';
 import { initView } from './view.ts';
 
 const BOOL_KEYS = [
@@ -116,7 +117,7 @@ function editorOf(svc: ProtectedService): Array<Node | string> {
     });
     await renderServices();
   });
-  const row = el('div', { className: 'row' }, save, learnButton(svc), ...restoreButton(svc), removeButton(svc), status);
+  const row = el('div', { className: 'row' }, save, learnButton(svc), exportButton(svc), ...restoreButton(svc), removeButton(svc), status);
 
   return [
     svc.builtin ? '' : el('label', { textContent: t('name') }),
@@ -133,7 +134,7 @@ function editorOf(svc: ProtectedService): Array<Node | string> {
 
 /** The simple view: where this login is official. */
 function summaryOf(svc: ProtectedService): Array<Node | string> {
-  const row = el('div', { className: 'row' }, learnButton(svc), ...restoreButton(svc), removeButton(svc));
+  const row = el('div', { className: 'row' }, learnButton(svc), ...(svc.builtin ? [] : [exportButton(svc)]), ...restoreButton(svc), removeButton(svc));
   return [
     el('p', { textContent: t('officialPages') }),
     el('ul', { className: 'hosts' }, ...svc.legitDomains.map((d) => el('li', {}, el('code', { textContent: d }), ...removeHostButton(svc, d)))),
@@ -206,6 +207,7 @@ const opened = new Set<string>();
 function serviceCard(svc: ProtectedService): HTMLElement {
   const chips = looks(svc).map(([label, ok]) => el('span', { className: ok ? 'chip' : 'chip missing', textContent: `${ok ? '✓' : '○'} ${label}` }));
   if (svc.references.some(isPasswordStep)) chips.push(el('span', { className: 'chip', textContent: `✓ ${t('passwordPage')}` }));
+  if (svc.builtin && SERVICES[svc.id]?.community) chips.unshift(el('span', { className: 'chip missing', textContent: t('community') }));
   const advanced = document.body.classList.contains('advanced');
   const card = el(
     'details',
@@ -222,7 +224,7 @@ function learnButton(svc: ProtectedService): HTMLElement {
   const learn = el('button', { className: 'secondary', textContent: t('learnLook') });
   learn.addEventListener('click', () => {
     const known = svc.references.find((r) => !r.passwordStep)?.sourceUrl;
-    openLoginWindow(svc.name, LOGIN_PAGES[svc.id] ?? known ?? `https://${svc.legitDomains[0] ?? ''}/`);
+    openLoginWindow(svc.name, (svc.builtin ? SERVICES[svc.id]?.loginPage : null) ?? known ?? `https://${svc.legitDomains[0] ?? ''}/`);
   });
   return learn;
 }
@@ -240,7 +242,7 @@ function removeButton(svc: ProtectedService): HTMLElement {
 
 /** Only when the user changed the addresses of a built-in service. What it learned stays. */
 function restoreButton(svc: ProtectedService): HTMLElement[] {
-  const original = DEFAULT_SERVICES.find((s) => svc.builtin && s.id === svc.id)?.legitDomains;
+  const original = BUILTIN_SERVICES.find((s) => svc.builtin && s.id === svc.id)?.legitDomains;
   if (!original || [...original].sort().join() === [...svc.legitDomains].sort().join()) return [];
   const restore = el('button', { className: 'secondary', textContent: t('restoreAddresses') });
   restore.addEventListener('click', async () => {
@@ -338,6 +340,8 @@ async function main(): Promise<void> {
     $('settings-status').textContent = res.ok ? (res.message ?? t('done')) : t('errorWith', res.error);
   });
   initLoginWindow();
+  initImport();
+  initSearch();
   // The popup opens this page with the address of the current tab.
   const proposed = new URLSearchParams(location.hash.slice(1)).get('login');
   if (proposed) {

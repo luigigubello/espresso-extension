@@ -2,7 +2,10 @@
 // The page then opens in a real window, where the user approves it (learn.ts).
 
 import { errorText, t } from '../shared/i18n.ts';
-import { getSettings, saveSettings } from '../shared/storage.ts';
+import { hostnameOf, matchesAny } from '../shared/hostname.ts';
+import { BUILTIN_SERVICES, parseLoginUrl } from '../shared/services.ts';
+import { getServices, getSettings, saveSettings } from '../shared/storage.ts';
+import type { ProtectedService } from '../shared/types.ts';
 import { $ } from './common.ts';
 import { layouts, openPage, outcome } from './pages.ts';
 
@@ -42,6 +45,11 @@ async function add(): Promise<void> {
   if (busy) return;
   const name = input('login-name').value.trim();
   if (!name) return showStatus(t('errNoName'));
+  // One that is off, of the community or removed: a second copy of it would only confuse.
+  const host = hostnameOf(parseLoginUrl(input('login-url').value) ?? '');
+  const official = (s: ProtectedService) => !!host && matchesAny(host, s.legitDomains);
+  const known = BUILTIN_SERVICES.find(official);
+  if (known && !(await getServices()).some(official)) return showStatus(t('errKnown', known.name));
   const button = $('login-add') as HTMLButtonElement;
   busy = button.disabled = true;
   showStatus(t('waitingApproval'));

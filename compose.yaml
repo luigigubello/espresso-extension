@@ -28,6 +28,13 @@ services:
     <<: *locked
     build: { context: ., target: lint }
 
+  # Network, but still a read-only view of the source: asks the registries about
+  # the domains in services/ (./dev domains).
+  online:
+    <<: *locked
+    build: { context: ., target: dev }
+    network_mode: bridge
+
   # The only service with network and write access to the repository. Used for
   # dependency changes (./dev add, remove, lock) and to regenerate the icons.
   edit:

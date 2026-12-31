@@ -2,9 +2,10 @@
 // both of which expose the promise based `chrome.*` namespace.
 
 import { decode } from './fingerprint.ts';
+import { SERVICES } from './builtin-services.ts';
 import { DEFAULT_SETTINGS } from './defaults.ts';
 import { readTrustedSites } from './trust.ts';
-import { withBuiltins } from './services.ts';
+import { DEFAULT_SERVICES, withBuiltins } from './services.ts';
 import type { DomainInfo, NavigationInfo, ProtectedService, Settings, TrustedSite, Verdict } from './types.ts';
 
 const local = () => chrome.storage.local;
@@ -27,9 +28,9 @@ export async function saveSettings(s: Partial<Settings>): Promise<void> {
 }
 
 export async function getServices(): Promise<ProtectedService[]> {
-  const [stored, { removedServices }] = await Promise.all([getLocal<ProtectedService[]>('services', []), getSettings()]);
+  const [stored, choice] = await Promise.all([getLocal<ProtectedService[]>('services', []), getSettings()]);
   // Drop references saved in a format that this version cannot compare.
-  return withBuiltins(stored, removedServices).map((s) => ({ ...s, references: s.references.filter((r) => decode(r.print)) }));
+  return withBuiltins(stored, choice).map((s) => ({ ...s, references: s.references.filter((r) => decode(r.print)) }));
 }
 
 export async function saveServices(services: ProtectedService[]): Promise<void> {
@@ -50,11 +51,13 @@ export function editServices<T>(change: (services: ProtectedService[]) => T): Pr
   }) as Promise<T>;
 }
 
-/** Stops protecting a built-in service, or protects it again as it was at the start. */
+/** Protects a service that ships with the extension, as it is at the start, or stops doing it. */
 export async function protectBuiltin(id: string, on: boolean): Promise<void> {
-  await navigator.locks.request('removed', async () => {
-    const others = (await getSettings()).removedServices.filter((r) => r !== id);
-    await saveSettings({ removedServices: on ? others : [...others, id] });
+  const community = !!SERVICES[id]?.community;
+  const key = community ? 'communityServices' : 'removedServices';
+  await navigator.locks.request('choice', async () => {
+    const others = (await getSettings())[key].filter((s) => s !== id);
+    await saveSettings({ [key]: on === community ? [...others, id] : others });
   });
   await editServices(() => {}); // saves the new list, which open pages are waiting for
 }

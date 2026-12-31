@@ -31,6 +31,14 @@ test('a login saved on desktop is recognised on another site, on desktop and pho
   await popup.goto(new URL('/ui/popup.html', worker.url()).href);
   const page = await context.newPage();
   await open(page, 'login.contoso.test', 'brand.html', 1280, 800);
+  // A name, or a shared suffix, must not make this page official for others.
+  for (const [serviceName, hosts, error] of [['Microsoft', ['login.contoso.test'], /not a known login address of Microsoft/], ['Contoso', ['login.contoso.test', 'co.uk'], /shared by many/]] as const) {
+    const res = await popup.evaluate(async ([serviceName, legitDomains]) => {
+      const [tab] = await chrome.tabs.query({ url: 'http://login.contoso.test/*' });
+      return chrome.runtime.sendMessage({ type: 'save-reference', tabId: tab!.id, serviceId: null, serviceName, legitDomains });
+    }, [serviceName, hosts] as const);
+    assert.match(res.error, error);
+  }
   await saveBrand(popup);
 
   const visual = (v: Verdict) => v.findings.find((f) => f.id === 'visual.match');
