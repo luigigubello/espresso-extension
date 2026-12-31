@@ -57,13 +57,17 @@
     <div id="services"></div>
     <h3 id="add" data-i18n="addLogins"></h3>
     <p class="muted" data-i18n="addLoginsText"></p>
-    <label for="new-urls" data-i18n="addLoginsLabel"></label>
-    <textarea id="new-urls" inputmode="url" spellcheck="false" placeholder="https://"></textarea>
-    <div class="row"><button id="learn" data-i18n="openAndLearn"></button></div>
-    <ul id="learn-log" class="log"></ul>
+    <div class="row"><button id="new-login" data-i18n="addNewLogin"></button></div>
+    <p id="learn-status" class="status" role="status"></p>
     <details class="help">
-      <summary data-i18n="whatNext"></summary>
-      <p class="muted" data-i18n="whatNextText"></p>
+      <summary data-i18n="howItWorks"></summary>
+      <ol id="how" class="steps">
+        <li data-i18n="howOpen"></li>
+        <li data-i18n="howApprove"></li>
+        <li data-i18n="howSave"></li>
+        <li data-i18n="howWarn"></li>
+        <li data-i18n="howPassword"></li>
+      </ol>
     </details>
   </section>
 
@@ -97,6 +101,25 @@
     </div>
   </section>
 </main>
+
+<dialog id="login-window" class="card" aria-labelledby="login-title">
+  <h2 id="login-title"></h2>
+  <div id="login-how" class="stack">
+    <div class="row"><button id="login-how-done" data-i18n="gotIt"></button></div>
+  </div>
+  <form id="login-form" class="stack" novalidate>
+    <label for="login-name" data-i18n="serviceLabel"></label>
+    <input type="text" id="login-name" maxlength="60" autocomplete="off" data-i18n-placeholder="servicePlaceholder">
+    <label for="login-url" data-i18n="loginAddress"></label>
+    <input type="text" id="login-url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://">
+    <div class="row">
+      <button id="login-add" data-i18n="add"></button>
+      <button id="login-close" type="button" class="secondary" data-i18n="close"></button>
+    </div>
+    <p class="muted"><span data-i18n="addNote"></span> <button id="login-help" type="button" class="link" data-i18n="howItWorks"></button></p>
+    <p id="login-status" class="status" role="status"></p>
+  </form>
+</dialog>
 <script src="options.js"></script>
 </body>
 </html>

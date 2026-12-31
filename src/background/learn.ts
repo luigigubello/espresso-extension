@@ -1,11 +1,10 @@
 // Learns how the real login pages look: by opening them on request, when the
 // user saves the current page, and by itself when the user signs in as usual.
 
-import { hostnameOf, matchesAny } from '../shared/hostname.ts';
+import { hostnameOf, isIpAddress, matchesAny } from '../shared/hostname.ts';
 import { errorText, t } from '../shared/i18n.ts';
 import type { Layout, LayoutResult, TabMessage } from '../shared/messages.ts';
-import { legitServicesFor } from '../shared/scoring.ts';
-import { addHosts, addService, serviceNameFor } from '../shared/services.ts';
+import { addHosts, addService, serviceToLearn } from '../shared/services.ts';
 import { clearTab, editServices, getLoginFrameIds, getServices, getVerdict } from '../shared/storage.ts';
 import { encode } from '../shared/fingerprint.ts';
 import type { ProtectedService, Sample, Verdict } from '../shared/types.ts';
@@ -54,7 +53,7 @@ export async function enroll(capture: CaptureResult, url: string, legit: readonl
 }
 
 /** Opens a login page, saves how it looks in each layout and closes it. */
-export function learnLogin(address: string, layouts: readonly Layout[]): Promise<LayoutResult[]> {
+export function learnLogin(address: string, serviceName: string, layouts: readonly Layout[]): Promise<LayoutResult[]> {
   return visit(address, layouts, async (page, layout) => {
     const { tabId } = page;
     const capture = await findLogin(page, true); // it becomes official, so the user confirms it
@@ -63,16 +62,29 @@ export function learnLogin(address: string, layouts: readonly Layout[]): Promise
     const host = hostnameOf(url);
     if (!host) throw new Error(t('errNotAPage'));
     await refuseSuspicious(tabId, host);
-    const { registrableDomain, publicSuffix } = await suffixInfo(host);
+    const { registrableDomain } = await suffixInfo(host);
     const hosts = await loginHosts(tabId, host, capture);
     const name = await editServices((services) => {
-      // The page may belong to a known service, e.g. a company login by Microsoft.
-      const service = legitServicesFor(host, services)[0] ?? addService(services, serviceNameFor(registrableDomain ?? host, publicSuffix), []);
+      const service = serviceToLearn(services, serviceName, host, registrableDomain);
       addHosts(service, hosts);
       addCapture(service, capture, url);
       return service.name;
     });
     return { name: `${name} (${host})` };
+  });
+}
+
+/**
+ * The user says that it has the same login. It is not opened to check it: it would
+ * look like a copy of the service, because it is one. Not for built-in services,
+ * whose addresses change only in the advanced view.
+ */
+export async function addLoginHost(serviceId: string, host: string): Promise<void> {
+  // "co.uk" or "pages.dev" would make official the sites of everybody there.
+  if (!isIpAddress(host) && !(await suffixInfo(host)).registrableDomain) throw new Error(t('errSuffix', host));
+  await editServices((services) => {
+    const service = services.find((s) => s.id === serviceId && !s.builtin);
+    if (service) addHosts(service, [host]);
   });
 }
 

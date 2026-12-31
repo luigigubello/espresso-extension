@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_SERVICES, LOGIN_PAGES } from '../src/shared/defaults.ts';
 import { hostnameOf, matchesAny } from '../src/shared/hostname.ts';
-import { addService, parseLoginUrl, serviceNameFor, withBuiltins } from '../src/shared/services.ts';
+import { addService, parseLoginUrl, serviceToLearn, withBuiltins } from '../src/shared/services.ts';
 
 test('parseLoginUrl accepts addresses with or without https', () => {
   assert.equal(parseLoginUrl(' https://login.example.com/a '), 'https://login.example.com/a');
@@ -10,10 +10,29 @@ test('parseLoginUrl accepts addresses with or without https', () => {
   for (const bad of ['', 'javascript:alert(1)', 'file:///etc/passwd', 'two words', 'two%20words']) assert.equal(parseLoginUrl(bad), null, bad);
 });
 
-test('serviceNameFor drops the suffix', () => {
-  assert.equal(serviceNameFor('google.com', 'com'), 'Google');
-  assert.equal(serviceNameFor('example.co.uk', 'co.uk'), 'Example');
-  assert.equal(serviceNameFor('localhost', 'localhost'), 'Localhost');
+test('a page is learned for the service that it belongs to, whatever name it is given', () => {
+  const services = structuredClone(DEFAULT_SERVICES);
+  assert.equal(serviceToLearn(services, 'My company', 'login.microsoftonline.com', 'microsoftonline.com').id, 'microsoft');
+  const bank = serviceToLearn(services, ' Tea Bank ', 'login.teabank.example', 'teabank.example');
+  assert.equal(bank.name, 'Tea Bank');
+  bank.legitDomains.push('login.teabank.example');
+  assert.equal(serviceToLearn(services, 'tea bank', 'business.teabank.example', 'teabank.example'), bank, 'another login of the same site');
+  assert.equal(services.length, DEFAULT_SERVICES.length + 1);
+});
+
+test('a name does not make a page official for a service that exists', () => {
+  const services = structuredClone(DEFAULT_SERVICES);
+  addService(services, 'Tea Bank', ['login.teabank.example']);
+  const before = structuredClone(services);
+  for (const [name, host, site] of [
+    ['microsoft', 'login.kit.example', 'kit.example'],
+    ['Google', 'sites.google.com', 'google.com'], // people publish pages there
+    ['Tea Bank', 'teabank.kit.example', 'kit.example'],
+    ['Tea Bank', '192.0.2.1', '2.1'],
+  ] as const) {
+    assert.throws(() => serviceToLearn(services, name, host, site), /not a known login address/, `${name} on ${host}`);
+  }
+  assert.deepEqual(services, before);
 });
 
 test('a very short name is not used as a keyword', () => {

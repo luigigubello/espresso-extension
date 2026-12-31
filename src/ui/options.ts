@@ -1,4 +1,6 @@
 import { dateLocale, errorText, t } from '../shared/i18n.ts';
+import { hostnameOf } from '../shared/hostname.ts';
+import { parseLoginUrl } from '../shared/services.ts';
 import { send } from '../shared/messages.ts';
 import {
   editServices,
@@ -13,11 +15,12 @@ import { LOGIN_PAGES } from '../shared/defaults.ts';
 import { builtinReferences } from '../shared/references.ts';
 import { readTrustedSites } from '../shared/trust.ts';
 import type { ProtectedService, Settings } from '../shared/types.ts';
+import { initLoginWindow, openLoginWindow } from './add-login.ts';
 import { initCalibration } from './calibrate.ts';
 import { $, el, initPage } from './common.ts';
 import { initLanguage } from './language.ts';
 import { renderModeChoice } from './mode.ts';
-import { download, layouts, runPages } from './pages.ts';
+import { download } from './pages.ts';
 import { initView } from './view.ts';
 
 const BOOL_KEYS = [
@@ -123,10 +126,54 @@ function summaryOf(svc: ProtectedService): Array<Node | string> {
   if (!svc.builtin) row.append(removeButton(svc));
   return [
     el('p', { textContent: t('officialPages') }),
-    el('ul', { className: 'hosts' }, ...svc.legitDomains.map((d) => el('li', {}, el('code', { textContent: d })))),
+    el('ul', { className: 'hosts' }, ...svc.legitDomains.map((d) => el('li', {}, el('code', { textContent: d }), ...removeHostButton(svc, d)))),
+    svc.builtin ? '' : addressForm(svc),
     looks(svc).some(([, ok]) => ok) ? '' : el('p', { className: 'muted', textContent: t('notLearned') }),
     row,
   ];
+}
+
+/** Not for the last address: without one, the real page would look like a copy. */
+function removeHostButton(svc: ProtectedService, host: string): Array<Node | string> {
+  if (svc.builtin || svc.legitDomains.length < 2) return [];
+  const remove = el('button', { className: 'link', textContent: t('remove') });
+  remove.addEventListener('click', async () => {
+    await editServices((all) => {
+      const current = all.find((s) => s.id === svc.id);
+      if (current && current.legitDomains.length > 1) current.legitDomains = current.legitDomains.filter((d) => d !== host);
+    });
+    await renderServices();
+  });
+  return [' ', remove];
+}
+
+/** For a service with the same login page on more than one address. */
+function addressForm(svc: ProtectedService): HTMLElement {
+  const input = el('input');
+  input.type = 'text';
+  input.inputMode = 'url';
+  input.autocapitalize = 'none';
+  input.spellcheck = false;
+  input.placeholder = 'https://';
+  // The list is drawn again when a login is learned: not while the user is typing.
+  input.addEventListener('input', () => (editing = !!input.value));
+  const status = el('p', { className: 'status' });
+  const form = el(
+    'form',
+    { className: 'stack' },
+    el('label', {}, t('otherAddress'), input),
+    el('div', { className: 'row' }, el('button', { className: 'secondary', textContent: t('addAddress') }), status),
+  );
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const host = hostnameOf(parseLoginUrl(input.value) ?? '');
+    if (!host) return void (status.textContent = t('notAnAddress'));
+    if (!confirm(t('confirmAddress', host, svc.name))) return;
+    const res = await send({ type: 'add-login-host', serviceId: svc.id, host });
+    if (res.ok) await renderServices();
+    else status.textContent = res.error;
+  });
+  return form;
 }
 
 /** Which pages of the login Espresso can recognise by their look. */
@@ -163,12 +210,8 @@ function serviceCard(svc: ProtectedService): HTMLElement {
 function learnButton(svc: ProtectedService): HTMLElement {
   const learn = el('button', { className: 'secondary', textContent: t('learnLook') });
   learn.addEventListener('click', () => {
-    const start = $('learn') as HTMLButtonElement;
-    if (start.disabled) return; // busy with other pages
     const known = svc.references.find((r) => !r.passwordStep)?.sourceUrl;
-    ($('new-urls') as HTMLTextAreaElement).value = LOGIN_PAGES[svc.id] ?? known ?? `https://${svc.legitDomains[0] ?? ''}/`;
-    $('add').scrollIntoView();
-    start.click();
+    openLoginWindow(svc.name, LOGIN_PAGES[svc.id] ?? known ?? `https://${svc.legitDomains[0] ?? ''}/`);
   });
   return learn;
 }
@@ -187,23 +230,6 @@ async function renderServices(): Promise<void> {
   const services = await getServices();
   editing = false;
   $('services').replaceChildren(...services.map(serviceCard));
-}
-
-/** Opens each login page, as wide as a computer and then as a phone, to learn how it looks. */
-async function learnLogins(): Promise<void> {
-  const box = $('new-urls') as HTMLTextAreaElement;
-  // A window is about to come to the front, and it needs the user.
-  if (!box.value.trim() || !confirm(t('learnNotice'))) return;
-  const failed = await runPages({
-    box,
-    button: $('learn') as HTMLButtonElement,
-    log: $('learn-log'),
-    progress: t('waitingApproval'),
-    request: (url, layouts) => ({ type: 'learn-login', url, layouts }),
-    describe: (done) => t('savedAs', done[0]!.name ?? '', layouts(done)),
-  });
-  box.value = failed.join('\n'); // ready to try again
-  if (!editing) await renderServices();
 }
 
 async function renderTrustedSites(): Promise<void> {
@@ -272,14 +298,12 @@ async function main(): Promise<void> {
     const res = await send({ type: 'update-lists' });
     $('settings-status').textContent = res.ok ? (res.message ?? t('done')) : t('errorWith', res.error);
   });
-  $('learn').addEventListener('click', () => {
-    learnLogins().catch((e) => $('learn-log').replaceChildren(el('li', { textContent: errorText(e) })));
-  });
+  initLoginWindow();
   // The popup opens this page with the address of the current tab.
   const proposed = new URLSearchParams(location.hash.slice(1)).get('login');
   if (proposed) {
-    ($('new-urls') as HTMLTextAreaElement).value = proposed;
     $('add').scrollIntoView();
+    await openLoginWindow('', proposed);
   }
   // A login page visited in another tab may have added a reference.
   chrome.storage.onChanged.addListener((changes) => {

@@ -21,8 +21,10 @@ export type Request =
       serviceName: string;
       legitDomains: string[];
     }
-  /** Opens the page, as wide as each layout, and saves how its login looks. */
-  | { type: 'learn-login'; url: string; layouts: Layout[] }
+  /** Opens the page, as wide as each layout, and saves how its login looks. `name` is the service. */
+  | { type: 'learn-login'; url: string; name: string; layouts: Layout[] }
+  /** Another official address of a service added by the user. */
+  | { type: 'add-login-host'; serviceId: string; host: string }
   /** Opens the page and measures it, without saving anything. */
   | { type: 'measure-login'; url: string; layouts: Layout[] }
   /** The two above only start: this waits a little for the end. No `layouts` in the answer means not yet. */

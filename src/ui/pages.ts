@@ -1,5 +1,5 @@
-// Opens a list of login pages one after the other, in both layouts, and shows
-// what happened next to each. Shared by "Open and learn" and by the calibration.
+// Opens login pages in both layouts. Shared by "Add new login", which opens one,
+// and by the calibration, which opens a list and shows what happened next to each.
 
 import { t } from '../shared/i18n.ts';
 import type { Layout, LayoutResult, Request } from '../shared/messages.ts';
@@ -20,39 +20,43 @@ export interface PageRun {
   describe: (done: Success[]) => string;
 }
 
-/** Returns the lines that failed. */
-export async function runPages({ box, button, log, progress, request, describe }: PageRun): Promise<string[]> {
-  const lines = [...new Set(box.value.split('\n').map((l) => l.trim()).filter(Boolean))];
+/** Opens a page and waits for the end. It may work for one layout and fail for the next. */
+export async function openPage(address: string, request: PageRun['request']): Promise<{ done: Success[]; error: string }> {
+  const url = parseLoginUrl(address);
+  if (!url) return { done: [], error: t('notAnAddress') };
   const { os } = await chrome.runtime.getPlatformInfo();
   // On a phone there is only one layout to see.
-  const layouts: Layout[] = os === 'android' ? ['phone'] : ['computer', 'phone'];
+  let response = await send(request(url, os === 'android' ? ['phone'] : ['computer', 'phone']));
+  const task = response.ok && response.task;
+  while (task && response.ok && !response.layouts) response = await send({ type: 'opened-result', task });
+  if (!response.ok) return { done: [], error: response.error };
+  const done: Success[] = [];
+  let error = '';
+  for (const r of response.layouts ?? []) r.ok ? done.push(r) : (error = r.error);
+  return { done, error };
+}
 
-  const failed: string[] = [];
+/** What happened, in one line. */
+export function outcome(done: Success[], error: string, describe: PageRun['describe']): string {
+  const text = done.length ? `✓ ${describe(done)}` : '';
+  return !error ? text : text ? t('onlyPartly', text, error) : `✗ ${error}`;
+}
+
+export async function runPages({ box, button, log, progress, request, describe }: PageRun): Promise<void> {
+  const lines = [...new Set(box.value.split('\n').map((l) => l.trim()).filter(Boolean))];
   const rows = lines.map((line) => el('li', {}, el('code', { textContent: line }), ' ', el('span', { className: 'muted', textContent: t('waiting') })));
   log.replaceChildren(...rows);
   button.disabled = true;
   try {
     for (const [i, line] of lines.entries()) {
       const status = rows[i]!.lastElementChild!;
-      const url = parseLoginUrl(line);
-      const done: Success[] = [];
-      let error = url ? '' : t('notAnAddress');
-      if (url) {
-        status.textContent = progress;
-        let response = await send(request(url, layouts));
-        const task = response.ok && response.task;
-        while (task && response.ok && !response.layouts) response = await send({ type: 'opened-result', task });
-        if (!response.ok) error = response.error;
-        else for (const r of response.layouts ?? []) r.ok ? done.push(r) : (error = r.error);
-      }
-      const text = done.length ? `✓ ${describe(done)}` : '';
-      status.textContent = !error ? text : text ? t('onlyPartly', text, error) : `✗ ${error}`;
-      if (error) failed.push(line);
+      status.textContent = progress;
+      const { done, error } = await openPage(line, request);
+      status.textContent = outcome(done, error, describe);
     }
   } finally {
     button.disabled = false;
   }
-  return failed;
 }
 
 /** "computer and phone" */

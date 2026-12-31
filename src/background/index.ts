@@ -7,7 +7,7 @@ import { trustKey } from '../shared/frames.ts';
 import { addLoginFrame, clearTab, clearVerdict, getServices, getVerdict, trust } from '../shared/storage.ts';
 import { trustedSite } from '../shared/trust.ts';
 import { analyzeTab, tellFrames, updateBadge } from './analysis.ts';
-import { answerLogin, learnLogin, measureLogin, resultOf, saveReferenceFromTab, startTask } from './learn.ts';
+import { addLoginHost, answerLogin, learnLogin, measureLogin, resultOf, saveReferenceFromTab, startTask } from './learn.ts';
 import { updateLists } from './lists.ts';
 import { registerNavigationListeners } from './navigation.ts';
 
@@ -105,7 +105,12 @@ async function handle(req: Request, sender: chrome.runtime.MessageSender): Promi
     }
     case 'learn-login': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
-      return { ok: true, task: startTask(learnLogin(req.url, req.layouts)) };
+      return { ok: true, task: startTask(learnLogin(req.url, req.name, req.layouts)) };
+    }
+    case 'add-login-host': {
+      if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
+      await addLoginHost(req.serviceId, req.host);
+      return { ok: true };
     }
     case 'measure-login': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };

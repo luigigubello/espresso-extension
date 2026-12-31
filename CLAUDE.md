@@ -34,7 +34,7 @@ content script ──page-signals──▶ background ──▶ evaluate() ─�
 - `src/content/`: reads the DOM (`collect.ts`), shows the banner (`banner.ts`) asks before a password is typed on a dangerous page (`guard.ts`), and asks to approve a login page opened to learn it (`approve.ts`); `overlay.ts` is the closed shadow root that they all use. It runs in every frame: the page sends the signals and shows the banner, a frame only reports that it has a login and answers questions.
 - `src/background/`: `analysis.ts` orchestrates, publishing a local verdict first (`pending: true`) and a second one after the lookups; `navigation.ts` records redirects and headers; `domain.ts` combines `rdap.ts` and `ct.ts`; `lists.ts` downloads the Public Suffix List and Tranco from their own sites; `screenshot.ts` captures and compares; `frames.ts` collects the logins inside iframes; `learn.ts` saves how real logins look (on request, in one window that takes the size of a computer and then of a phone, or by itself when the user signs in).
 - `src/shared/`: pure logic and types. `scoring.ts` turns signals into findings with a weight, and their sum into a level. `visual.ts` compares a login with the references: the area around the field (`fingerprint.ts`) and the marks above it, one of which may be the logo (`logo.ts`).
-- `src/ui/` + `static/ui/`: popup, settings, onboarding, false-positive confirmation. `mode.ts` is the mode choice shared by welcome page, popup and settings; `view.ts` switches between the simple and the advanced view (classes `simple-only` and `advanced-only`); `calibrate.ts` measures genuine logins.
+- `src/ui/` + `static/ui/`: popup, settings, onboarding, false-positive confirmation. `mode.ts` is the mode choice shared by welcome page, popup and settings; `view.ts` switches between the simple and the advanced view (classes `simple-only` and `advanced-only`); `add-login.ts` is the window to add a login page, which explains how it works the first time; `calibrate.ts` measures genuine logins.
 - `scripts/build.mjs`: generates **both manifests**; there is no `manifest.json` in the source.
 
 ## Rules that must keep holding
@@ -57,7 +57,7 @@ Security (every page is hostile)
 - When a login comes from a frame of another site, the allowlist must cover both hosts to lower the score. Learning a page never adds a frame of another site to the login hosts.
 - The user may be signed in to the site to learn, and only they can sign out: the window opened by `learn.ts` waits, without a time limit, until they approve the login page. It comes to the front only when it needs the user, who is told before it opens. The approval says when to look, not that the page is good.
 - `learn.ts` must keep refusing pages with a suspicious verdict, and the extension never types credentials to reach the password step.
-- Never add the current site to the login hosts of an existing service by default: the user has to type it.
+- Never add the current site to the login hosts of an existing service by default: the user has to type it. A page learned with the name of an existing service is refused, unless it is on the same site as a service added by the user (`serviceToLearn()`): whoever adds a fake Microsoft page would call it Microsoft. Other addresses with the same login are added in the card of the service (`addLoginHost()`), after a confirmation; for built-in services only in the advanced view.
 - `legitDomains` contains only hosts where credentials are really typed. Never add a domain where users can publish content (`office.com`, `sharepoint.com`, `live.com`, `facebook.com`).
 - No remote code: no `eval`, no CDN scripts, no relaxed CSP (`scripts/build.mjs`: everything from `'self'`, only `connect-src` is open). The stores reject it.
 
@@ -66,7 +66,7 @@ Detection
 - Visual matching compares the area around the login field, never the whole window: most of a phone screen is blank, and blank areas made every login look alike. Test any change to `fingerprint.ts` on phone and desktop sizes, with unrelated logins too.
 - One visual comparison is not enough: 5 of 42 genuine logins have the same form as a protected service. The full weight needs both parts of the area to agree, or the form and the logo. The form alone, under another logo, gives no points: it is only told in the advanced view.
 - Logos are searched in the screenshot, never asked to an unknown page. Marks inside a button do not count, and neither do names (`findKeywordsOutside()`): "Continue with Microsoft" is on honest pages. A name in the title or in the rest of the page counts. What a page calls its logo (`findLogo()`) is only used to learn it.
-- Every built-in service needs its logo and references for both the desktop and the phone layout in `data/builtin-references.json`. To create them, use **Open and learn** in the settings and copy `print` from the exported backup.
+- Every built-in service needs its logo and references for both the desktop and the phone layout in `data/builtin-references.json`. To create them, use **Add new login** or **Learn how it looks** in the settings and copy `print` from the exported backup.
 - Built-in services whose name is on many honest pages (links to profiles, terms of a captcha) have `titleOnly`. `withBuiltins()` brings new built-in services to those who already use the extension.
 - Looking for robots is not suspicious: 4 of 10 honest logins do it. Only a script that also leaves the page right after (`js.cloaking`) counts, wherever it goes. Scripts are read, never run: `revealed()` decodes escapes and base64 before the search.
 - Unreadable code counts only if it is written in the page: files of captchas and tag managers look obfuscated too. Code that decodes a text and runs it counts everywhere. Test a change on honest logins that were not used to choose it.
@@ -99,7 +99,7 @@ GitHub Actions
 
 ## Current state
 
-- Tried in Vivaldi on macOS: list downloads, RDAP and **Open and learn** work live. crt.sh has answered too. Never run against the live Cert Spotter server, in a real Firefox, or on Android.
+- Tried in Vivaldi on macOS: list downloads, RDAP and learning a login (`learn.ts`) work live. crt.sh has answered too. Never run against the live Cert Spotter server, in a real Firefox, or on Android.
 - `suspiciousScore`, `dangerousScore` and the finding weights are first guesses, not calibrated on real samples. The visual thresholds (`visualThreshold`, `visual.ts`) were chosen on the genuine logins of 13 other sites and checked on those of 29 more: none gets any visual point. Of 214 simulated copies 96% get at least a warning. Copies without the logo, or enlarged more than 20%, are the weak spot.
 - `cloudflareChallenge` is recorded in `navigation.ts` but not used in the score yet.
 - To do: built-in references for the password steps and dark themes, signed list manifest.
