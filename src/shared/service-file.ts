@@ -68,7 +68,8 @@ export function toServiceFile(service: ProtectedService, builtin?: Pick<ServiceF
     page: hostnameOf(sourceUrl) ?? '',
     viewport: { width: Math.round(viewport.width), height: Math.round(viewport.height) },
     print,
-    ...(logo && { logo }),
+    // Where the password is asked, the picture of the user may have been taken for the logo.
+    ...(logo && !passwordStep && { logo }),
     ...(passwordStep && { passwordStep }),
   }));
   const legitDomains = [...new Set(service.legitDomains.map((d) => d.replace(/^\*\./, '')))];

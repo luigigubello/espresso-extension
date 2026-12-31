@@ -50,6 +50,8 @@ test('a built-in service is exported with what the user added, for a correction'
   assert.deepEqual(serviceProblems(file), []);
   assert.equal(file.references.length, files.facebook!.references.length + 1);
   assert.equal(file.references.at(-1)!.passwordStep, true);
+  assert.ok(service.references[0]!.logo);
+  assert.equal(file.references.at(-1)!.logo, undefined, 'it may be the picture of the user');
   assert.equal(file.note, files.facebook!.note);
 });
 

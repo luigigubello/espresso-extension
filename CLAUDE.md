@@ -43,6 +43,7 @@ content script ──page-signals──▶ background ──▶ evaluate() ─�
 
 Privacy
 - Page content, scripts, URLs and screenshots never leave the browser. References are stored as coarse fingerprints, never as images.
+- An exported service leaves out what may identify the user: full addresses, dates, and the logo of the password step, which may be their picture.
 - The user chooses between two modes (`settings.localOnly`): enhanced, the default, and local only, in which the extension makes **no** network request.
 - Every request goes through `fetchWithTimeout()` in `background/net.ts`, which refuses in local only mode. Never call `fetch()` on a remote URL anywhere else. The one exception is `readCachedScripts()` in the content script: `only-if-cached` cannot reach the network.
 - In enhanced mode the only per-site lookups are RDAP and Certificate Transparency. They receive the registrable domain only, and run only for login-like pages that are neither official nor popular.
