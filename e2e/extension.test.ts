@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { Sample, Verdict } from '../src/shared/types.ts';
 import { makeZip } from '../test/make-zip.ts';
-import { approve, base, context, files, FIXTURES, hasBanner, hits, until, verdictFor, worker } from './browser.ts';
+import { addLogin, addedLogin, approve, base, context, files, FIXTURES, hasBanner, hits, until, verdictFor, worker } from './browser.ts';
 
 test('an ordinary page is safe and shows no banner', async () => {
   const page = await context.newPage();
@@ -271,18 +271,21 @@ test('login pages added from the settings are learned for computer and phone, th
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
   const bad = `http://kit.test:${port}/login.html`;
-  await options.fill('#new-urls', [`http://login.teabank.test:${port}/two-steps.html`, bad, 'not an address'].join('\n'));
   const pagesBefore = context.pages().length;
-  options.on('dialog', (d) => void d.accept());
-  await options.click('#learn');
+  await addLogin(options, 'Teabank', `http://login.teabank.test:${port}/two-steps.html`);
   await approve('login.teabank.test');
+  assert.match(await addedLogin(options), /^✓ saved as Teabank \(login\.teabank\.test\), computer and phone layout$/);
+  assert.equal(await options.isVisible('#login-window'), false);
+  // After a problem the window stays open, to correct what is wrong.
+  await addLogin(options, 'Kit', bad);
   await approve('kit.test');
-  await until('end of the list', async () => (await options.inputValue('#new-urls')).includes('kit.test') && options.isEnabled('#learn'));
-  const log = await options.locator('#learn-log li').allInnerTexts();
-  assert.match(log[0]!, /✓ saved as Teabank \(login\.teabank\.test\), computer and phone layout$/);
-  assert.match(log[1]!, /✗ .*suspicious/);
-  assert.match(log[2]!, /✗/);
-  assert.equal(await options.inputValue('#new-urls'), `${bad}\nnot an address`);
+  assert.match(await addedLogin(options), /^✗ .*suspicious/);
+  assert.equal(await options.inputValue('#login-url'), bad);
+  await addLogin(options, 'Kit', 'not an address');
+  assert.match(await addedLogin(options), /^✗ This is not a web address/);
+  await addLogin(options, ' ', bad);
+  assert.match(await addedLogin(options), /name is required/);
+  await options.click('#login-close');
   assert.equal(context.pages().length, pagesBefore, 'the windows must close by themselves');
 
   const all = await services();

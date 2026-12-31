@@ -4,10 +4,10 @@ import { hostnameOf } from '../shared/hostname.ts';
 import { loadLanguage, t } from '../shared/i18n.ts';
 import type { Request, Response } from '../shared/messages.ts';
 import { trustKey } from '../shared/frames.ts';
-import { addLoginFrame, clearTab, clearVerdict, getServices, getVerdict, trust } from '../shared/storage.ts';
+import { addLoginFrame, clearTab, clearVerdict, editServices, getVerdict, trust } from '../shared/storage.ts';
 import { trustedSite } from '../shared/trust.ts';
 import { analyzeTab, tellFrames, updateBadge } from './analysis.ts';
-import { answerLogin, learnLogin, measureLogin, resultOf, saveReferenceFromTab, startTask } from './learn.ts';
+import { addLoginHost, answerLogin, learnLogin, measureLogin, resultOf, saveReferenceFromTab, startTask } from './learn.ts';
 import { updateLists } from './lists.ts';
 import { registerNavigationListeners } from './navigation.ts';
 
@@ -17,7 +17,7 @@ const EXTENSION_ORIGIN = chrome.runtime.getURL('');
 registerNavigationListeners();
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-  await getServices(); // seeds the default services
+  await editServices(() => {}); // saves the built-in services, new ones included
   // Leaves time to choose "local only" on the welcome page before the first download.
   // Checked every day, so that a failed download does not wait for another week.
   await chrome.alarms.create(LIST_ALARM, { periodInMinutes: 24 * 60, delayInMinutes: 5 });
@@ -105,7 +105,12 @@ async function handle(req: Request, sender: chrome.runtime.MessageSender): Promi
     }
     case 'learn-login': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
-      return { ok: true, task: startTask(learnLogin(req.url, req.layouts)) };
+      return { ok: true, task: startTask(learnLogin(req.url, req.name, req.layouts)) };
+    }
+    case 'add-login-host': {
+      if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
+      await addLoginHost(req.serviceId, req.host);
+      return { ok: true };
     }
     case 'measure-login': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };

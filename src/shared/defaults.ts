@@ -3,6 +3,8 @@ import type { ProtectedService, Settings } from './types.ts';
 export const DEFAULT_SETTINGS: Settings = {
   language: '',
   advancedView: false,
+  knowsHowToAdd: false,
+  removedServices: [],
   localOnly: false,
   disableListUpdates: false,
   rdap: true,

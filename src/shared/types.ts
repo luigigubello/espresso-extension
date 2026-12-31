@@ -112,6 +112,10 @@ export interface Settings {
   language: Language | '';
   /** Show scores, thresholds and calibration in the popup and in the settings. */
   advancedView: boolean;
+  /** The user has read how to add a login page: do not explain it again. */
+  knowsHowToAdd: boolean;
+  /** Ids of the built-in services that the user does not want. */
+  removedServices: string[];
   /** "Local only" mode: the extension makes no network request. Enforced in background/net.ts. */
   localOnly: boolean;
   /** In enhanced mode, skip the weekly download of the lists. */

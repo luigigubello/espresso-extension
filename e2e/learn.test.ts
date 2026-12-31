@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { approve, context, files, FIXTURES, portOf, until, worker } from './browser.ts';
+import { addLogin, addedLogin, approve, context, files, FIXTURES, portOf, until, worker } from './browser.ts';
 
 /** With a session, set by ?in, it shows the account instead of the login. */
 const account = readFileSync(new URL('brand.html', FIXTURES), 'utf8').replace(
@@ -39,19 +39,26 @@ test('a user who is signed in signs out and approves the login page', async () =
 
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
-  await options.fill('#new-urls', url);
-  // The user is told first, and can say no.
-  options.once('dialog', (d) => void d.dismiss());
-  const [notice] = await Promise.all([options.waitForEvent('dialog'), options.click('#learn')]);
-  assert.match(notice.message(), /Sign out there.*Approve/);
-  assert.equal(await options.isEnabled('#learn'), true);
+  // The first time the user is told how it works, and can say no.
+  await options.click('#new-login');
+  assert.match(await options.innerText('#login-window'), /How does it work\?.*sign out there.*Approve.*Got it/s);
+  assert.equal(await options.isVisible('#login-form'), false);
+  await options.click('#login-how-done');
+  await options.click('#login-close');
+  assert.equal(await options.isVisible('#login-window'), false);
+  // Then only if they ask.
+  await options.click('#new-login');
+  assert.equal(await options.isVisible('#login-form'), true);
+  assert.match(await options.innerText('#login-form'), /sign out if you are signed in, then press Approve/);
+  await options.click('#login-help');
+  assert.equal(await options.isVisible('#login-form'), false);
+  await options.click('#login-how-done');
   assert.deepEqual(await opened(), []);
-  options.on('dialog', (d) => void d.accept());
-  await options.click('#learn');
+  await addLogin(options, 'Library', url);
   const window = await approve('my.library.test'); // too early: this is the account page
   assert.match(await window.innerText('body'), /Welcome back/);
   await until('the same question, with the problem', async () => window.evaluate(() => !!document.querySelector('espresso-approve')));
-  assert.equal(await options.isEnabled('#learn'), false, 'nothing was learned from the account page');
+  assert.equal(await options.isEnabled('#login-add'), false, 'nothing was learned from the account page');
 
   await window.click('#out');
   await window.waitForURL(/bye/);
@@ -59,8 +66,7 @@ test('a user who is signed in signs out and approves the login page', async () =
   await window.waitForURL(/account/);
   await window.waitForSelector('input');
   await approve('my.library.test');
-  await until('end', () => options.isEnabled('#learn'));
-  assert.match(await options.innerText('#learn-log'), /✓ saved as Library \(my\.library\.test\), computer and phone layout/);
+  assert.match(await addedLogin(options), /✓ saved as Library \(my\.library\.test\), computer and phone layout/);
   assert.ok(window.isClosed());
   const windows = await opened();
   assert.deepEqual(windows.map((w) => w.type), ['popup'], 'one window for both layouts');
@@ -70,9 +76,7 @@ test('a user who is signed in signs out and approves the login page', async () =
 test('only a click of the user approves, and closing the window is an answer too', async () => {
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
-  await options.fill('#new-urls', `http://shop.test:${portOf()}/plain.html`);
-  options.on('dialog', (d) => void d.accept());
-  await options.click('#learn');
+  await addLogin(options, 'Shop', `http://shop.test:${portOf()}/plain.html`);
   const window = await until('window', async () => context.pages().find((p) => p.url().includes('shop.test')));
   await until('question', () => window.evaluate(() => !!document.querySelector('espresso-approve')));
   // The page can neither see the buttons nor remove the box.
@@ -83,10 +87,43 @@ test('only a click of the user approves, and closing the window is an answer too
     host.remove();
   });
   await until('box back', () => window.evaluate(() => !!document.querySelector('espresso-approve')));
-  assert.equal(await options.isEnabled('#learn'), false);
+  assert.equal(await options.isEnabled('#login-add'), false);
   await window.close();
-  await until('end', () => options.isEnabled('#learn'));
-  assert.match(await options.innerText('#learn-log'), /✗ .*closed/);
+  assert.match(await addedLogin(options), /✗ .*closed/);
+  await options.close();
+});
+
+test('another address can be added to a service of the user, and taken away', async () => {
+  const hosts = () => worker.evaluate(async () => {
+    const { services } = await chrome.storage.local.get('services');
+    return (services as Array<{ name: string; legitDomains: string[] }>).find((s) => s.name === 'Library')!.legitDomains;
+  });
+  const options = await context.newPage();
+  await options.goto(new URL('/ui/options.html', worker.url()).href);
+  const card = options.locator('#services .card', { hasText: 'Library' });
+  await card.locator('summary').click();
+  assert.equal(await card.getByRole('button', { name: 'Remove' }).count(), 1, 'only the service: its last address stays');
+  const add = async (address: string, answer: 'accept' | 'dismiss' | null) => {
+    let asked = '';
+    if (answer) options.once('dialog', (d) => ((asked = d.message()), void d[answer]()));
+    await card.locator('input').fill(address);
+    await card.getByRole('button', { name: 'Add address' }).click();
+    return () => asked;
+  };
+  await add('not an address', null);
+  await until('error', () => card.getByText('This is not a web address').isVisible());
+  // A shared suffix would make everybody's sites official.
+  await add('https://pages.dev/login', 'accept');
+  await until('error', () => card.getByText('pages.dev is shared by many sites').isVisible());
+  const refused = await add('https://books.library.test/in', 'dismiss');
+  assert.match(refused(), /Is books\.library\.test really an official address of Library\?/);
+  assert.deepEqual(await hosts(), ['my.library.test']);
+  await add('https://library-books.test/in?user=1', 'accept');
+  await until('address', async () => (await hosts()).length === 2);
+  assert.deepEqual(await hosts(), ['my.library.test', 'library-books.test']);
+  options.once('dialog', (d) => void d.accept());
+  await card.locator('li', { hasText: 'library-books.test' }).getByRole('button').click();
+  await until('removed', async () => (await hosts()).length === 1);
   await options.close();
 });
 
@@ -100,11 +137,69 @@ test('the services are a list, and each one opens with its options', async () =>
   assert.equal(await card.getByText('accounts.google.com').isVisible(), false);
   await card.locator('summary').click();
   assert.equal(await card.getByText('accounts.google.com').isVisible(), true);
-  assert.equal(await card.getByRole('button', { name: 'Remove' }).count(), 0, 'built-in services stay');
+  await card.getByRole('button', { name: 'Learn how it looks' }).click();
+  await until('window', () => options.isVisible('#login-window'));
+  assert.deepEqual([await options.inputValue('#login-name'), await options.inputValue('#login-url')], ['Google', 'https://accounts.google.com/']);
+  await options.keyboard.press('Escape');
   // The other view draws the list again, with the same service open.
   await options.check('#advanced-view');
   await until('editor', () => card.locator('textarea').isVisible());
   assert.equal(await card.locator('textarea').inputValue(), 'accounts.google.com');
   await options.uncheck('#advanced-view');
+  await options.close();
+});
+
+test('the popup opens the window with the address of the current tab', async () => {
+  const options = await context.newPage();
+  await options.goto(new URL(`/ui/options.html#${new URLSearchParams({ login: 'https://login.teabank.test/in?a=1' })}`, worker.url()).href);
+  await until('window', () => options.isVisible('#login-window'));
+  assert.equal(await options.inputValue('#login-url'), 'https://login.teabank.test/in?a=1');
+  assert.equal(await options.inputValue('#login-name'), '');
+  await options.close();
+});
+
+test('the user can change the addresses of a built-in service, remove it and bring it back', async () => {
+  const google = () => worker.evaluate(async () => {
+    const { services } = await chrome.storage.local.get('services');
+    return (services as Array<{ id: string; legitDomains: string[] }>).find((s) => s.id === 'google')?.legitDomains;
+  });
+  const options = await context.newPage();
+  const asked: string[] = [];
+  options.on('dialog', (d) => (asked.push(d.message()), void d.accept()));
+  await options.goto(new URL('/ui/options.html', worker.url()).href);
+  const card = options.locator('#services .card', { hasText: 'Google' });
+  await card.locator('summary').click();
+  await card.locator('input').fill('https://sso.company.test/google');
+  await card.getByRole('button', { name: 'Add address' }).click();
+  await until('address', async () => (await google())?.length === 2);
+  await card.locator('li', { hasText: 'accounts.google.com' }).getByRole('button').click();
+  await until('removed', async () => (await google())?.join() === 'sso.company.test');
+  assert.match(asked[1]!, /Espresso will warn you there as if it were a copy/);
+  await card.getByRole('button', { name: 'Restore original addresses' }).click();
+  await until('restored', async () => (await google())?.join() === 'accounts.google.com');
+  assert.equal(await card.getByRole('button', { name: 'Restore original addresses' }).count(), 0);
+
+  // The advanced view refuses what would break the service or make too much official.
+  await options.check('#advanced-view');
+  await until('editor', () => card.locator('textarea').isVisible());
+  for (const [text, error] of [['', /at least one address/], ['accounts.google.com\ntwo words', /two words: This is not/], ['co.uk', /shared by many sites/]] as const) {
+    await card.locator('textarea').fill(text);
+    await card.getByRole('button', { name: 'Save', exact: true }).click();
+    await until('error', async () => error.test(await card.locator('.status').innerText()));
+  }
+  assert.deepEqual(await google(), ['accounts.google.com']);
+  await options.uncheck('#advanced-view');
+
+  await until('list', () => card.getByRole('button', { name: 'Add address' }).isVisible());
+  await card.locator('.row').getByRole('button', { name: 'Remove' }).click();
+  await until('gone', async () => (await card.count()) === 0);
+  assert.equal(await google(), undefined);
+  await options.reload(); // it does not come back by itself
+  await until('listed as removed', async () => /Not protected.*Google/s.test(await options.innerText('#removed')));
+  assert.equal(await card.count(), 0);
+  await options.click('#removed button');
+  await until('back', async () => (await card.count()) === 1);
+  assert.deepEqual(await google(), ['accounts.google.com']);
+  assert.equal(await options.isVisible('#removed'), false);
   await options.close();
 });

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { approve, bannerButton, base, context, files, FIXTURES, hasBanner, until, verdictFor, worker } from './browser.ts';
+import { addLogin, addedLogin, approve, bannerButton, base, context, files, FIXTURES, hasBanner, until, verdictFor, worker } from './browser.ts';
 
 /** A page of its own site that shows another one in a frame. */
 const framePage = (src: string, extra = '') =>
@@ -78,17 +78,14 @@ test('an official login in a frame can be learned, is fine elsewhere, and its co
 
   const options = await context.newPage();
   await options.goto(new URL('/ui/options.html', worker.url()).href);
-  await options.fill('#new-urls', `http://account.fruit.test:${port}/account.html`);
-  options.on('dialog', (d) => void d.accept());
-  await options.click('#learn');
+  await addLogin(options, 'Fruit', `http://account.fruit.test:${port}/account.html`);
   await approve('account.fruit.test');
-  await until('result', async () => /[✓✗]/.test(await options.innerText('#learn-log')));
-  await until('end', () => options.isEnabled('#learn'));
+  const result = await addedLogin(options);
   const service = await worker.evaluate(async () => {
     const { services } = await chrome.storage.local.get('services');
     return (services as Array<{ name: string; legitDomains: string[]; references: unknown[] }>).find((s) => s.name === 'Fruit');
   });
-  assert.ok(service?.references.length, await options.innerText('#learn-log'));
+  assert.ok(service?.references.length, result);
   assert.deepEqual(service.legitDomains, ['account.fruit.test', 'id.fruit.test']);
   await options.close();
 

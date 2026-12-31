@@ -136,4 +136,20 @@ export async function approve(host: string, label = 'Approve'): Promise<Page> {
   return page;
 }
 
+/** Fills the window to add a login page and presses "Add". */
+export async function addLogin(options: Page, name: string, url: string): Promise<void> {
+  if (!(await options.isVisible('#login-window'))) await options.click('#new-login');
+  await until('window', async () => (await options.isVisible('#login-how-done')) || options.isVisible('#login-form'));
+  if (await options.isVisible('#login-how-done')) await options.click('#login-how-done');
+  await options.fill('#login-name', name);
+  await options.fill('#login-url', url);
+  await options.click('#login-add');
+}
+
+/** What the settings say when the page opened by addLogin() is closed. */
+export async function addedLogin(options: Page): Promise<string> {
+  await until('end', () => options.locator('#login-add').isEnabled());
+  return (await options.textContent('#learn-status')) ?? '';
+}
+
 export const portOf = () => new URL(base).port;
