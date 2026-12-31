@@ -1,0 +1,23 @@
+# A domain in services/ that expires can be taken by anyone, and would still be
+# official for Espresso. If this fails, GitHub writes to the maintainer.
+name: Domains of the services
+
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  domains:
+    if: github.repository == 'luigigubello/espresso-extension' # not in forks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: bash # with pipefail
+        run: ./dev domains | tee -a "$GITHUB_STEP_SUMMARY"

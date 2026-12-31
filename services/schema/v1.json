@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A service protected by Espresso, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "name",
+    "loginPage",
+    "legitDomains",
+    "brandKeywords",
+    "assetHosts",
+    "references"
+  ],
+  "properties": {
+    "format": {
+      "description": "Version of this format.",
+      "const": "espresso-service/1"
+    },
+    "name": {
+      "description": "Name of the service, as people know it.",
+      "type": "string",
+      "maxLength": 60,
+      "pattern": "\\S"
+    },
+    "loginPage": {
+      "description": "Address where the login can be seen, on one of legitDomains and without personal codes.",
+      "type": "string",
+      "maxLength": 500,
+      "pattern": "^https?://\\S+$"
+    },
+    "legitDomains": {
+      "description": "Hosts where the password is really typed. Each one covers its subdomains too.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^([a-z0-9-]+\\.)+[a-z][a-z0-9-]+$",
+        "maxLength": 253
+      }
+    },
+    "brandKeywords": {
+      "description": "Words that show that a page speaks of this service, in lowercase.",
+      "type": "array",
+      "maxItems": 50,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 60,
+        "pattern": "^\\S.*\\S$"
+      }
+    },
+    "titleOnly": {
+      "description": "Honest pages often name the service: only the title of a page counts.",
+      "type": "boolean"
+    },
+    "assetHosts": {
+      "description": "Hosts that serve images and scripts only for this login.",
+      "type": "array",
+      "maxItems": 50,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^([a-z0-9-]+\\.)+[a-z][a-z0-9-]+$",
+        "maxLength": 253
+      }
+    },
+    "note": {
+      "description": "For whoever changes the file.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "references": {
+      "description": "How the login looks. Made by the extension.",
+      "type": "array",
+      "maxItems": 24,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "page",
+          "viewport",
+          "print"
+        ],
+        "properties": {
+          "page": {
+            "description": "Hostname only: a full address may identify the user.",
+            "type": "string",
+            "pattern": "^([a-z0-9-]+\\.)+[a-z][a-z0-9-]+$",
+            "maxLength": 253
+          },
+          "viewport": {
+            "description": "Size of the window, in CSS pixels.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "width",
+              "height"
+            ],
+            "properties": {
+              "width": {
+                "type": "number",
+                "minimum": 200,
+                "maximum": 8000
+              },
+              "height": {
+                "type": "number",
+                "minimum": 200,
+                "maximum": 8000
+              }
+            }
+          },
+          "print": {
+            "description": "Fingerprint of the area around the login field, base64.",
+            "type": "string",
+            "maxLength": 6048
+          },
+          "logo": {
+            "description": "Fingerprint of the logo, base64.",
+            "type": "string",
+            "maxLength": 2304
+          },
+          "passwordStep": {
+            "description": "The page asks only for the password.",
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

@@ -9,6 +9,7 @@ import { trustedSite } from '../shared/trust.ts';
 import { analyzeTab, tellFrames, updateBadge } from './analysis.ts';
 import { addLoginHost, answerLogin, learnLogin, measureLogin, resultOf, saveReferenceFromTab, startTask } from './learn.ts';
 import { updateLists } from './lists.ts';
+import { importService } from './import.ts';
 import { registerNavigationListeners } from './navigation.ts';
 
 const LIST_ALARM = 'update-lists';
@@ -110,6 +111,11 @@ async function handle(req: Request, sender: chrome.runtime.MessageSender): Promi
     case 'add-login-host': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
       await addLoginHost(req.serviceId, req.host);
+      return { ok: true };
+    }
+    case 'import-service': {
+      if (!fromExtensionPage(sender)) return { ok: false, error: 'forbidden' };
+      await importService(req.file);
       return { ok: true };
     }
     case 'measure-login': {

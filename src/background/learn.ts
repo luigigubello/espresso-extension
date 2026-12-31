@@ -4,12 +4,12 @@
 import { hostnameOf, isIpAddress, matchesAny } from '../shared/hostname.ts';
 import { errorText, t } from '../shared/i18n.ts';
 import type { Layout, LayoutResult, TabMessage } from '../shared/messages.ts';
-import { addHosts, addService, serviceToLearn } from '../shared/services.ts';
+import { addHosts, addService, refuseTakenName, serviceToLearn } from '../shared/services.ts';
 import { clearTab, editServices, getLoginFrameIds, getServices, getVerdict } from '../shared/storage.ts';
 import { encode } from '../shared/fingerprint.ts';
 import type { ProtectedService, Sample, Verdict } from '../shared/types.ts';
 import { closestService, logoSimilarityOf, serviceSimilarity } from '../shared/visual.ts';
-import { suffixInfo } from './lists.ts';
+import { refuseSharedSuffix, suffixInfo } from './lists.ts';
 import { loginFrames } from './frames.ts';
 import { captureLogins, locateLogins, newReference, type CaptureResult } from './screenshot.ts';
 
@@ -79,8 +79,7 @@ export function learnLogin(address: string, serviceName: string, layouts: readon
  * look like a copy of the service, because it is one.
  */
 export async function addLoginHost(serviceId: string, host: string): Promise<void> {
-  // "co.uk" or "pages.dev" would make official the sites of everybody there.
-  if (!isIpAddress(host) && !(await suffixInfo(host)).registrableDomain) throw new Error(t('errSuffix', host));
+  if (!isIpAddress(host)) await refuseSharedSuffix(host);
   await editServices((services) => {
     const service = services.find((s) => s.id === serviceId);
     if (service) addHosts(service, [host]);
@@ -323,10 +322,14 @@ export async function saveReferenceFromTab(
   if (!capture) throw new Error(t('errNoField'));
 
   const hosts = await loginHosts(tabId, host, capture);
+  const { registrableDomain } = await suffixInfo(host);
+  const typed = legitDomains.map((d) => d.trim().toLowerCase().replace(/^\*\./, '')).filter(Boolean);
+  for (const d of typed) if (!isIpAddress(d)) await refuseSharedSuffix(d);
   return editServices((services) => {
     const existing = serviceId ? services.find((s) => s.id === serviceId) : undefined;
-    const service = existing ?? addService(services, serviceName, legitDomains);
-    if (existing) addHosts(existing, legitDomains);
+    if (!existing) refuseTakenName(services, serviceName, host, registrableDomain);
+    const service = existing ?? addService(services, serviceName, []);
+    addHosts(service, typed);
     if (!service.legitDomains.length) addHosts(service, [host]);
     // Otherwise the page just saved would be reported as an imitation of itself.
     if (!matchesAny(host, service.legitDomains)) {

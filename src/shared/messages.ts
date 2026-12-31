@@ -25,6 +25,8 @@ export type Request =
   | { type: 'learn-login'; url: string; name: string; layouts: Layout[] }
   /** Another official address of a service. */
   | { type: 'add-login-host'; serviceId: string; host: string }
+  /** A file made by another user, after a confirmation. */
+  | { type: 'import-service'; file: unknown }
   /** Opens the page and measures it, without saving anything. */
   | { type: 'measure-login'; url: string; layouts: Layout[] }
   /** The two above only start: this waits a little for the end. No `layouts` in the answer means not yet. */

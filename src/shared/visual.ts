@@ -6,7 +6,7 @@
 
 import { decode, shapeOf, similarity, weakestPart } from './fingerprint.ts';
 import { decodeLogo, logoSimilarity } from './logo.ts';
-import { builtinReferences } from './references.ts';
+import { builtinReferences } from './services.ts';
 import type { ProtectedService } from './types.ts';
 
 /** One login field on screen. */

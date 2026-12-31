@@ -10,16 +10,18 @@ The host has Docker and git, nothing else. **Never run `npm`, `npx`, `node`, `br
 
 | Command | What it does |
 | --- | --- |
-| `./dev check` | Typecheck, unit tests, build. Run it before every commit |
+| `./dev check` | Typecheck, unit tests, services, build. Run it before every commit |
 | `./dev e2e` | Builds, then loads the extension in headless Chromium. Run it after touching `src/background`, `src/content`, `src/ui` or the manifest |
 | `./dev lint-firefox` | Mozilla's add-on linter. Run it after touching the manifest or using a new browser API |
 | `./dev ci` | All of the above plus the zip packages; this is what GitHub runs |
+| `./dev services` | Checks the files in `services/` and lists what a person must review |
+| `./dev domains` | Asks the registries whether a domain in `services/` is expired or new. A workflow runs it every day |
 | `./dev test test/psl.test.ts` | One test file |
 | `./dev add <pkg@version>` / `remove` / `lock` | The only way to change dependencies |
 | `./dev version <x.y.z>` | Changes the version in `package.json` and `package-lock.json`, for the next release |
 | `./dev run <cmd>` | Any other command in the container |
 
-- Containers have no network, a read-only view of the source and can only write `dist/`. The exception is the `edit` service behind `add`, `remove`, `lock`, `version` and `icons`. If a command fails with "Read-only file system" or `EAI_AGAIN`, that is the isolation working: do not loosen `compose.yaml` to get past it.
+- Containers have no network, a read-only view of the source and can only write `dist/`. The exceptions are the `edit` service behind `add`, `remove`, `lock`, `version` and `icons`, and `online`, which has the network but cannot write, behind `domains`. If a command fails with "Read-only file system" or `EAI_AGAIN`, that is the isolation working: do not loosen `compose.yaml` to get past it.
 - Dependencies are in `/work/node_modules` inside the image, not in the repository. A `node_modules/` directory in the repository is a mistake (it would shadow the image's and hold binaries for the wrong platform): delete it.
 - Images rebuild by themselves when `Dockerfile`, `package.json` or `package-lock.json` change.
 - If a task needs a new tool, add it to the right stage of `Dockerfile`.
@@ -34,13 +36,14 @@ content script ──page-signals──▶ background ──▶ evaluate() ─�
 - `src/content/`: reads the DOM (`collect.ts`), shows the banner (`banner.ts`) asks before a password is typed on a dangerous page (`guard.ts`), and asks to approve a login page opened to learn it (`approve.ts`); `overlay.ts` is the closed shadow root that they all use. It runs in every frame: the page sends the signals and shows the banner, a frame only reports that it has a login and answers questions.
 - `src/background/`: `analysis.ts` orchestrates, publishing a local verdict first (`pending: true`) and a second one after the lookups; `navigation.ts` records redirects and headers; `domain.ts` combines `rdap.ts` and `ct.ts`; `lists.ts` downloads the Public Suffix List and Tranco from their own sites; `screenshot.ts` captures and compares; `frames.ts` collects the logins inside iframes; `learn.ts` saves how real logins look (on request, in one window that takes the size of a computer and then of a phone, or by itself when the user signs in).
 - `src/shared/`: pure logic and types. `scoring.ts` turns signals into findings with a weight, and their sum into a level. `visual.ts` compares a login with the references: the area around the field (`fingerprint.ts`) and the marks above it, one of which may be the logo (`logo.ts`).
-- `src/ui/` + `static/ui/`: popup, settings, onboarding, false-positive confirmation. `mode.ts` is the mode choice shared by welcome page, popup and settings; `view.ts` switches between the simple and the advanced view (classes `simple-only` and `advanced-only`); `add-login.ts` is the window to add a login page, which explains how it works the first time; `calibrate.ts` measures genuine logins.
+- `src/ui/` + `static/ui/`: popup, settings, onboarding, false-positive confirmation. `mode.ts` is the mode choice shared by welcome page, popup and settings; `view.ts` switches between the simple and the advanced view (classes `simple-only` and `advanced-only`); `add-login.ts` is the window to add a login page, which explains how it works the first time; `share.ts` exports and imports a service; `search.ts` searches the built-in ones, community included; `calibrate.ts` measures genuine logins.
 - `scripts/build.mjs`: generates **both manifests**; there is no `manifest.json` in the source.
 
 ## Rules that must keep holding
 
 Privacy
 - Page content, scripts, URLs and screenshots never leave the browser. References are stored as coarse fingerprints, never as images.
+- An exported service leaves out what may identify the user: full addresses, dates, and the logo of the password step, which may be their picture.
 - The user chooses between two modes (`settings.localOnly`): enhanced, the default, and local only, in which the extension makes **no** network request.
 - Every request goes through `fetchWithTimeout()` in `background/net.ts`, which refuses in local only mode. Never call `fetch()` on a remote URL anywhere else. The one exception is `readCachedScripts()` in the content script: `only-if-cached` cannot reach the network.
 - In enhanced mode the only per-site lookups are RDAP and Certificate Transparency. They receive the registrable domain only, and run only for login-like pages that are neither official nor popular.
@@ -58,6 +61,7 @@ Security (every page is hostile)
 - The user may be signed in to the site to learn, and only they can sign out: the window opened by `learn.ts` waits, without a time limit, until they approve the login page. It comes to the front only when it needs the user, who is told before it opens. The approval says when to look, not that the page is good.
 - `learn.ts` must keep refusing pages with a suspicious verdict, and the extension never types credentials to reach the password step.
 - Never add the current site to the login hosts of an existing service by default: the user has to type it. A page learned with the name of an existing service is refused, unless it is on the same site as a service added by the user (`serviceToLearn()`): whoever adds a fake Microsoft page would call it Microsoft. Other addresses with the same login are added in the card of the service (`addLoginHost()`), after a confirmation. The user can change and remove built-in services too (`settings.removedServices`), and restore them.
+- A file of a service made by someone else (`background/import.ts`) never changes a service that exists, and the user sees its addresses before adding it. In a pull request a program cannot tell whether an address is official: remind the reviewer to check it by hand.
 - `legitDomains` contains only hosts where credentials are really typed. Never add a domain where users can publish content (`office.com`, `sharepoint.com`, `live.com`, `facebook.com`).
 - No remote code: no `eval`, no CDN scripts, no relaxed CSP (`scripts/build.mjs`: everything from `'self'`, only `connect-src` is open). The stores reject it.
 
@@ -66,8 +70,9 @@ Detection
 - Visual matching compares the area around the login field, never the whole window: most of a phone screen is blank, and blank areas made every login look alike. Test any change to `fingerprint.ts` on phone and desktop sizes, with unrelated logins too.
 - One visual comparison is not enough: 5 of 42 genuine logins have the same form as a protected service. The full weight needs both parts of the area to agree, or the form and the logo. The form alone, under another logo, gives no points: it is only told in the advanced view.
 - Logos are searched in the screenshot, never asked to an unknown page. Marks inside a button do not count, and neither do names (`findKeywordsOutside()`): "Continue with Microsoft" is on honest pages. A name in the title or in the rest of the page counts. What a page calls its logo (`findLogo()`) is only used to learn it.
-- Every built-in service needs its logo and references for both the desktop and the phone layout in `data/builtin-references.json`. To create them, use **Add new login** or **Learn how it looks** in the settings and copy `print` from the exported backup.
-- Built-in services whose name is on many honest pages (links to profiles, terms of a captcha) have `titleOnly`. `withBuiltins()` brings new built-in services to those who already use the extension.
+- Every built-in service is a file in `services/official/` (on from the start) or `services/community/` (off until the user adds it: `settings.communityServices`; contributions go only here; requirements in `CONTRIBUTING.md`), exported from the settings and checked by `./dev services`. The format is a versioned JSON Schema (`services/schema/`), read by our small validator (`shared/schema.ts`): a released schema never changes, not even for an optional field, because older versions refuse unknown fields. A change is a new `v2.json` with `espresso-service/2`, and Espresso must keep reading the older ones, which people have shared. `builtin-services.ts` reads the folder in Node, and `scripts/build.mjs` replaces it with the content.
+- Services may share a keyword or a host: what they have in common counts once in the score. `./dev services` only tells the reviewer, and refuses just a name that is taken.
+- Built-in services whose name is on many honest pages (links to profiles, terms of a captcha) have `titleOnly`. `withBuiltins()` brings new and corrected built-in services to those who already use the extension: an address taken out of a file must go away for everybody.
 - Looking for robots is not suspicious: 4 of 10 honest logins do it. Only a script that also leaves the page right after (`js.cloaking`) counts, wherever it goes. Scripts are read, never run: `revealed()` decodes escapes and base64 before the search.
 - Unreadable code counts only if it is written in the page: files of captchas and tag managers look obfuscated too. Code that decodes a text and runs it counts everywhere. Test a change on honest logins that were not used to choose it.
 - Missing data is not suspicious. A TLD without RDAP or a lookup that fails adds no points.
@@ -77,6 +82,7 @@ Detection
 
 GitHub Actions
 - Actions are pinned to a commit SHA with the version in a comment, and the base image in the `Dockerfile` to its digest. `.github/dependabot.yml` proposes the updates.
+- Runs for pull requests from outside need an approval each time (setting of the repository).
 - Workflows only read (`contents: read`), except the `publish` job of `release.yml`. A job that can write must not check out or run repository code.
 - `release.yml` is started by hand from `main`. It publishes one release with the Chrome and the Firefox package (the same for desktop and Android), and fails if the version in `package.json` is not greater than every `v*` tag (`scripts/check-release.sh`). It never changes the version: that is a commit.
 - Commits on `main` must be signed: GitHub refuses the others. Merge pull requests with squash or a merge commit, not with rebase, which GitHub does not sign. If signing fails, fix the key: never turn signing off.

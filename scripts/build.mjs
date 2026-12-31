@@ -3,9 +3,9 @@
 //   node scripts/build.mjs [chrome|firefox] [--watch] [--zip]
 
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -80,6 +80,23 @@ function manifest(browser) {
   };
 }
 
+/** The files of services/ as constants: a browser cannot read folders. */
+const builtinServices = {
+  name: 'builtin-services',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]builtin-services\.ts$/ }, async ({ path }) => {
+      const { SERVICES, REFERENCES } = await import(`${pathToFileURL(path)}?${Date.now()}`);
+      const folders = ['official', 'community'].map((group) => join(root, 'services', group));
+      return {
+        contents: `export const SERVICES = ${JSON.stringify(SERVICES)};\nexport const REFERENCES = ${JSON.stringify(REFERENCES)};`,
+        loader: 'js',
+        watchDirs: folders,
+        watchFiles: folders.flatMap((folder) => readdirSync(folder).filter((f) => f.endsWith('.json')).map((f) => join(folder, f))),
+      };
+    });
+  },
+};
+
 const entryPoints = {
   background: 'src/background/index.ts',
   content: 'src/content/index.ts',
@@ -105,6 +122,7 @@ async function build(browser) {
     format: 'iife',
     target: browser === 'chrome' ? 'chrome116' : 'firefox140',
     loader: { '.dat': 'text' },
+    plugins: [builtinServices],
     // No minification: stores review the code, and it is open source anyway.
     minify: false,
     sourcemap: false,

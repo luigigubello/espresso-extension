@@ -49,6 +49,11 @@ export async function suffixInfo(hostname: string): Promise<SuffixResult> {
   return lookup(await getPsl(), hostname);
 }
 
+/** Before a host becomes official: "co.uk" or "pages.dev" would cover the sites of everybody there. */
+export async function refuseSharedSuffix(host: string): Promise<void> {
+  if (!(await suffixInfo(host)).registrableDomain) throw new Error(t('errSuffix', host));
+}
+
 export async function isAllowlisted(registrableDomain: string | null): Promise<boolean> {
   if (!registrableDomain) return false;
   if (!allowlist) {

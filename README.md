@@ -7,6 +7,8 @@ It is the "browser version" of [espresso](https://github.com/luigigubello/espres
 
 Running inside the user's browser has one big advantage over a scanner: the page is seen exactly as the victim sees it, after the captcha (often Cloudflare Turnstile) has been solved by a human and with a real browser that passes every anti-bot check.
 
+Espresso already knows the logins of some popular services, and you can add your own. To share one with everybody, read [CONTRIBUTING.md](CONTRIBUTING.md#add-a-service).
+
 ## How to build
 
 If you want to build the browser extension from the codebase:

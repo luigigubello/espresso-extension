@@ -7,10 +7,12 @@ usage() {
   cat <<'USAGE'
 Usage: ./dev <command>
 
-  check                    typecheck + unit tests + build (run before every commit)
+  check                    typecheck + unit tests + services + build (run before every commit)
   ci                       check + e2e + lint-firefox + package (what GitHub runs)
 
   typecheck                tsc --noEmit
+  services [file...]       check the files in services/, and list what to review by hand
+  domains                  ask the registries whether a domain in services/ is expired or new (network)
   test [file...]           unit tests (all, or only the given files)
   build [chrome|firefox]   write dist/chrome and dist/firefox
   watch                    rebuild on change
@@ -56,6 +58,7 @@ typecheck() { in_container dev npm run --silent typecheck; }
 unit() {
   if [ $# -eq 0 ]; then in_container dev npm run --silent test; else in_container dev node --import ./test/setup.ts --test --test-reporter=spec "$@"; fi
 }
+services() { in_container dev node scripts/check-services.ts "$@"; }
 build() { in_container dev node scripts/build.mjs "$@"; }
 e2e() { build chrome && in_container e2e npm run --silent e2e; }
 lint_firefox() { build firefox && in_container lint web-ext lint --source-dir dist/firefox --warnings-as-errors; }
@@ -64,9 +67,11 @@ command=${1:-help}
 [ $# -eq 0 ] || shift
 
 case $command in
-  check) typecheck && unit && build ;;
-  ci) typecheck && unit && e2e && lint_firefox && build --zip ;;
+  check) typecheck && unit && services && build ;;
+  ci) typecheck && unit && services && e2e && lint_firefox && build --zip ;;
   typecheck) typecheck ;;
+  services) services "$@" ;;
+  domains) in_container online node scripts/check-domains.ts ;;
   test) unit "$@" ;;
   build) build "$@" ;;
   watch) build --watch ;;
