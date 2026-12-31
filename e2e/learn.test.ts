@@ -217,7 +217,7 @@ test('the user can change the addresses of a built-in service, remove it and bri
   assert.match(asked[1]!, /Espresso will warn you there as if it were a copy/);
   await card.getByRole('button', { name: 'Restore original addresses' }).click();
   await until('restored', async () => (await google())?.join() === 'accounts.google.com');
-  assert.equal(await card.getByRole('button', { name: 'Restore original addresses' }).count(), 0);
+  await until('drawn again', async () => (await card.getByRole('button', { name: 'Restore original addresses' }).count()) === 0);
 
   // The advanced view refuses what would break the service or make too much official.
   await options.check('#advanced-view');
