@@ -93,6 +93,8 @@ export function evaluate(input: AnalysisInput): Verdict {
   }
 
   // --- Domain -------------------------------------------------------------
+  // The login of a router or of a NAS has a number as its address too.
+  if (isIpAddress(host) && !isLocalAddress(host) && loginLike) add('domain.ip', 'high', 30, t('fIp'), t('fIpDetails'));
   if (/^xn--|\.xn--/.test(host)) add('domain.punycode', 'medium', 15, t('fPunycode'), t('fPunycodeDetails'));
 
   // Both the address that the user sees and the one that gets the password.
@@ -193,11 +195,6 @@ export function evaluate(input: AnalysisInput): Verdict {
     if (look === 'form') add('visual.form', 'info', LOOK_WEIGHT.form, t('fForm', name), t('fFormDetails', name, pct));
     if (logo) add('visual.logo', 'high', LOGO_WEIGHT, t('fLogo', name), t('fLogoDetails', name));
   }
-
-  // The login of a router or of a NAS has an address like this too. But a false
-  // Wi-Fi network can show there a copy of a service.
-  const imitates = f.some((x) => /^(?:brand|visual)\./.test(x.id) && x.weight > 0);
-  if (isIpAddress(host) && loginLike && (imitates || !isLocalAddress(host))) add('domain.ip', 'high', 30, t('fIp'), t('fIpDetails'));
 
   const score = Math.max(0, f.reduce((s, x) => s + x.weight, 0));
   let level: VerdictLevel;

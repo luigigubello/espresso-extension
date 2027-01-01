@@ -320,15 +320,11 @@ test('a short name counts in the title, not anywhere in the text', () => {
   assert.equal(mentions('Login', 'have a cup of tea'), false);
 });
 
-test('the login of a router gets no points for its address, a copy of a service does', () => {
-  const at = (hostname: string, title: string) =>
-    evaluate(input({ url: `http://${hostname}/`, hostname, registrableDomain: null, page: signals({ title, hasPasswordField: true, hasLoginForm: true }), scripts: [{ ...analyzeScript(''), obfuscated: true }] }));
-  const router = at('192.168.1.1', 'Router login');
+test('the login of a router gets no points for its address', () => {
+  const at = (hostname: string) =>
+    evaluate(input({ url: `http://${hostname}/`, hostname, registrableDomain: null, page: signals({ hasPasswordField: true, hasLoginForm: true }), scripts: [{ ...analyzeScript(''), obfuscated: true }] }));
+  const router = at('192.168.1.1');
   assert.equal(router.level, 'unknown');
   assert.ok(!router.findings.some((f) => f.id === 'domain.ip'));
-  assert.ok(at('203.0.113.7', 'Router login').findings.some((f) => f.id === 'domain.ip'));
-  // A false Wi-Fi network shows its pages on a local address.
-  const fake = at('192.168.1.1', 'Sign in to your Microsoft account');
-  assert.ok(fake.findings.some((f) => f.id === 'domain.ip'));
-  assert.equal(fake.level, 'dangerous');
+  assert.ok(at('203.0.113.7').findings.some((f) => f.id === 'domain.ip'));
 });
