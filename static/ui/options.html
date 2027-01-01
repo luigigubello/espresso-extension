@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="settingsTitle"></title>
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="ui.css">
 </head>
 <body class="settings">
@@ -11,7 +12,8 @@
   <img src="../icons/48.png" alt="" width="36" height="36">
   <h1 data-i18n="settingsTitle"></h1>
   <div id="view"></div>
-  <div id="language"></div>
+  <div id="theme" class="switch"></div>
+  <div id="language" class="switch"></div>
 </header>
 <nav class="toc">
   <a href="#protection" data-i18n="protectionMode"></a>
@@ -130,7 +132,7 @@
   <p class="muted" data-i18n="searchText"></p>
   <label for="search" data-i18n="searchLabel"></label>
   <input type="text" id="search" autocomplete="off" autocapitalize="none" spellcheck="false">
-  <ul id="search-results" class="log"></ul>
+  <ul id="search-results" class="results"></ul>
   <div class="row"><button id="search-close" class="secondary" data-i18n="close"></button></div>
 </dialog>
 

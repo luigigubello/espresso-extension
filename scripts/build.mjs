@@ -100,6 +100,7 @@ const builtinServices = {
 const entryPoints = {
   background: 'src/background/index.ts',
   content: 'src/content/index.ts',
+  'ui/theme': 'src/ui/theme-first.ts',
   'ui/popup': 'src/ui/popup.ts',
   'ui/options': 'src/ui/options.ts',
   'ui/confirm': 'src/ui/confirm.ts',

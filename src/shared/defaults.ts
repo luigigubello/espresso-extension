@@ -2,6 +2,7 @@ import type { Settings } from './types.ts';
 
 export const DEFAULT_SETTINGS: Settings = {
   language: '',
+  theme: 'system',
   advancedView: false,
   knowsHowToAdd: false,
   removedServices: [],

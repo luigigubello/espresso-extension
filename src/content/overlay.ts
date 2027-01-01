@@ -17,8 +17,9 @@ button {
   font: inherit; font-weight: 700; border-radius: 6px; padding: 7px 14px; margin: 0 0 3px; cursor: pointer;
   border: 1.5px solid currentColor; background: transparent; color: inherit;
 }
-button.primary { background: #fffdf8; color: #2b1a10; border-color: #2b1a10; box-shadow: 0 3px 0 #2b1a10; }
-button.primary:active { transform: translateY(3px); box-shadow: none; }
+/* The edge below is inside the box, so that the focus ring goes around it (as in static/ui/ui.css). */
+button.primary { background: #fffdf8; color: #2b1a10; border-color: #2b1a10; box-shadow: inset 0 -3px 0 #2b1a10; margin: 0; padding-bottom: 10px; }
+button.primary:active { margin-top: 3px; padding-bottom: 7px; box-shadow: none; }
 button.quiet { font-size: 13px; font-weight: 600; padding: 7px 6px; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
 button:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
 button:disabled { opacity: .5; cursor: default; }
