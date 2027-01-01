@@ -10,7 +10,7 @@ New services go in [services/community/](services/README.md): they ship with the
 2. Look for false alarms, above all if the name is a common word or its logo is on the login buttons of other sites. In the advanced view, use **Calibration** on some genuine logins of other sites: none must look like the new service.
 3. Open the service in the list and press **Export**. To correct a built-in service, use **Export** in the advanced view.
 4. Put the file in `services/community/`, named after the service: `tea-bank.json`. Read it: there must be no address that is private or only yours.
-5. Run `./dev services`.
+5. Run `./dev services`. If you like, `./dev model-check services/community/tea-bank.json` too: it tells whether the neural network recognises the logo. GitHub runs both on the pull request. You never need to train the network.
 6. Open a pull request with one service. In its description write where the official address can be verified, and add **a screenshot of the login page**, on a computer and on a phone, for comparison. Screenshots go only in the pull request, never in the repository, and must not show personal data.
 
 The file must have:

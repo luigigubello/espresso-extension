@@ -31,3 +31,17 @@ ARG WEB_EXT_VERSION=10.10.0
 USER root
 RUN npm install --global --ignore-scripts --no-audit --no-fund "web-ext@${WEB_EXT_VERSION}"
 USER node
+
+# Trains and checks the neural network of model/, for ./dev train and model-check.
+# The logos to learn come from two collections in the public domain (CC0), at a
+# fixed commit. Nothing of this image ships with the extension, except the result.
+FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS model
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends libcairo2 fonts-dejavu-core fonts-liberation2 fonts-noto-core \
+  && rm -rf /var/lib/apt/lists/*
+COPY model/requirements.txt /tmp/
+RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/requirements.txt
+ADD https://github.com/gilbarbara/logos.git#875d71c5a8e4aa90a33f8b3ea15b8945de9cc183 /data/logos
+ADD https://github.com/simple-icons/simple-icons.git#a56f8babc90e9b2b3c86197e2f3e65a9cd08f49f /data/simple-icons
+ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /work/app

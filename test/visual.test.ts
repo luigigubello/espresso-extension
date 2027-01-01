@@ -34,13 +34,13 @@ test('every built-in service has references for desktop and phone, and its logo'
     assert.ok(own.some((r) => r.viewport.width >= 1000) && own.some((r) => r.viewport.width < 600), service.id);
     for (const r of own) {
       const match = find({ print: decode(r.print)!, marks: [] }, DEFAULT_SERVICES);
-      assert.deepEqual([match?.serviceId, match?.look, match?.logo], [service.id, 'same', false]);
+      assert.deepEqual([match?.serviceId, match?.look, match?.logo], [service.id, 'same', null]);
     }
     const logos = own.flatMap((r) => decodeLogo(r.logo) ?? []);
     assert.ok(logos.length, service.id);
     for (const mark of logos) {
       const match = find({ print: new Int8Array(CELLS * 3), marks: [noise(mark.length, 3), mark] }, DEFAULT_SERVICES);
-      assert.deepEqual([match?.serviceId, match?.look, match?.logo], [service.id, null, true]);
+      assert.deepEqual([match?.serviceId, match?.look, match?.logo], [service.id, null, 'same']);
     }
     assert.equal(serviceSimilarity(new Int8Array(CELLS * 3), service), 0);
   }
@@ -55,7 +55,7 @@ test('the same form under another logo is not the same page', () => {
   assert.equal(find({ print: other, marks: [] }, [service])?.look, 'form');
   // With the logo of the service it is.
   const match = find({ print: other, marks: [logo] }, [service]);
-  assert.deepEqual([match?.look, match?.logo], ['same', true]);
+  assert.deepEqual([match?.look, match?.logo], ['same', 'same']);
 });
 
 test('other colours, and pages that have nothing in common', () => {
@@ -68,7 +68,7 @@ test('other colours, and pages that have nothing in common', () => {
 test('references without a logo still work', () => {
   const { logo: _, ...old } = tea.references[0]!;
   const match = find({ print, marks: [logo] }, [{ ...tea, references: [old] }]);
-  assert.deepEqual([match?.look, match?.logo], ['same', false]);
+  assert.deepEqual([match?.look, match?.logo], ['same', null]);
 });
 
 test('the closest service, for the calibration', () => {

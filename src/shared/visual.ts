@@ -2,10 +2,12 @@
 //
 // No single comparison is enough. Many honest logins have the same form as a
 // protected one, so the whole area must agree in both its parts, or the logo too.
-// The shape without colours recognises a dark copy of a light page.
+// The shape without colours recognises a dark copy of a light page. If all this
+// finds no logo, a small neural network looks for an altered one (logo-net.ts).
 
 import { decode, shapeOf, similarity, weakestPart } from './fingerprint.ts';
 import { decodeLogo, logoSimilarity } from './logo.ts';
+import { ALTERED_LOGO, embeddingSimilarity, embedLogo, isTexture } from './logo-net.ts';
 import { builtinReferences } from './services.ts';
 import type { ProtectedService } from './types.ts';
 
@@ -24,7 +26,7 @@ export interface VisualMatch {
   similarity: number;
   /** 'form': only the form is alike. 'recoloured': all is in the same place, with other colours. */
   look: 'same' | 'recoloured' | 'form' | null;
-  logo: boolean;
+  logo: 'same' | 'altered' | null;
 }
 
 /** With another logo above it, a form says nothing: it is only told in the advanced view. */
@@ -37,6 +39,8 @@ const SAME_PART = 0.7;
 const SAME_SHAPE = 0.93;
 const SAME_SHAPE_PART = 0.85;
 const SAME_LOGO = 0.92;
+/** For the network. A hostile page could draw thousands of marks to keep the browser busy. */
+const MOST_MARKS = 60;
 
 interface References {
   prints: Int8Array[];
@@ -62,9 +66,24 @@ export function logoSimilarityOf(marks: readonly Int8Array[], service: Protected
   return closest(referencesOf(service).logos.flatMap((r) => marks.map((m) => logoSimilarity(m, r))));
 }
 
-function compare({ print, marks }: Look, service: ProtectedService, threshold: number): VisualMatch {
+/** Of the references: they are few, and always the same. */
+const embeddings = new Map<string, Float32Array>();
+
+function embeddingOf(logo: Int8Array): Float32Array {
+  const key = logo.join();
+  const known = embeddings.get(key) ?? embedLogo(logo);
+  embeddings.set(key, known);
+  return known;
+}
+
+/** `altered` has the marks of the look as the network sees them, or nothing if it is not needed. */
+function compare({ print, marks }: Look, service: ProtectedService, threshold: number, altered: readonly Float32Array[]): VisualMatch {
   const { prints, logos } = referencesOf(service);
-  const logo = logos.some((r) => marks.some((m) => logoSimilarity(m, r) >= SAME_LOGO));
+  const logo = logos.some((r) => marks.some((m) => logoSimilarity(m, r) >= SAME_LOGO))
+    ? 'same'
+    : altered.length && logos.map(embeddingOf).some((r) => !isTexture(r) && altered.some((m) => embeddingSimilarity(m, r) >= ALTERED_LOGO))
+      ? 'altered'
+      : null;
   const shape = shapeOf(print);
   let best = 0;
   let same = false;
@@ -72,7 +91,7 @@ function compare({ print, marks }: Look, service: ProtectedService, threshold: n
   for (const reference of prints) {
     const value = similarity(print, reference);
     best = Math.max(best, value);
-    same ||= value >= threshold && (logo || weakestPart(print, reference) >= SAME_PART);
+    same ||= value >= threshold && (logo !== null || weakestPart(print, reference) >= SAME_PART);
     const other = shapeOf(reference);
     recoloured ||= similarity(shape, other) >= SAME_SHAPE && weakestPart(shape, other) >= SAME_SHAPE_PART;
   }
@@ -86,8 +105,17 @@ export function weightOf(match: VisualMatch): number {
 
 /** The service that these logins imitate most, if any. */
 export function bestVisualMatch(looks: readonly Look[], services: readonly ProtectedService[], threshold: number): VisualMatch | null {
-  const all = looks.flatMap((look) => services.map((s) => compare(look, s, threshold))).filter((m) => m.look || m.logo);
-  return all.sort((a, b) => weightOf(b) - weightOf(a) || b.similarity - a.similarity)[0] ?? null;
+  const best = (network: boolean) =>
+    looks
+      .flatMap((look) => {
+        const altered = network ? look.marks.slice(0, MOST_MARKS).map(embedLogo) : [];
+        return services.map((s) => compare(look, s, threshold, altered));
+      })
+      .filter((m) => m.look || m.logo)
+      .sort((a, b) => weightOf(b) - weightOf(a) || b.similarity - a.similarity)[0] ?? null;
+  const match = best(false);
+  // The network is slower: only when the rest has not recognised the page.
+  return match?.logo || match?.look === 'same' ? match : best(true);
 }
 
 /** For the calibration: the most similar service, even if far from a match. */

@@ -89,7 +89,8 @@ test('a dark copy, a page that only has the logo, and an honest page with the sa
   for (const [name, width, height] of [['computer', 1280, 800], ['phone', 390, 844]] as const) {
     await open(page, 'login.contoso.test', 'brand.html', width, height);
     await saveBrand(popup);
-    assert.deepEqual(found(await open(page, `dark-${name}.test`, 'dark.html', width, height)), ['visual.recoloured'], name);
+    // The colours of the logo have changed too: only the neural network recognises it.
+    assert.deepEqual(found(await open(page, `dark-${name}.test`, 'dark.html', width, height)), ['visual.recoloured', 'visual.altered-logo'], name);
     const logo = await open(page, `logo-${name}.test`, 'logo.html', width, height);
     assert.deepEqual(found(logo), ['visual.logo'], name);
     assert.equal(logo.level, 'suspicious');

@@ -35,11 +35,24 @@ services:
     build: { context: ., target: dev }
     network_mode: bridge
 
-  # The only service with network and write access to the repository. Used for
-  # dependency changes (./dev add, remove, lock) and to regenerate the icons.
+  # Python, for the neural network (./dev train, model-check).
+  model:
+    <<: *locked
+    build: { context: ., target: model }
+    shm_size: 1gb
+
+  # The only services with network and write access to the repository. Used for
+  # dependency changes (./dev add, remove, lock, lock-model) and to regenerate the icons.
   edit:
     <<: *locked
     build: { context: ., target: dev }
+    network_mode: bridge
+    volumes:
+      - .:/work/app
+
+  edit-model:
+    <<: *locked
+    build: { context: ., target: model }
     network_mode: bridge
     volumes:
       - .:/work/app

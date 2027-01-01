@@ -193,7 +193,8 @@ export function evaluate(input: AnalysisInput): Verdict {
     if (look === 'same') add('visual.match', 'critical', LOOK_WEIGHT.same, t('fVisual', name), t('fVisualDetails', name, pct));
     if (look === 'recoloured') add('visual.recoloured', 'high', LOOK_WEIGHT.recoloured, t('fRecoloured', name), t('fRecolouredDetails', name));
     if (look === 'form') add('visual.form', 'info', LOOK_WEIGHT.form, t('fForm', name), t('fFormDetails', name, pct));
-    if (logo) add('visual.logo', 'high', LOGO_WEIGHT, t('fLogo', name), t('fLogoDetails', name));
+    if (logo === 'same') add('visual.logo', 'high', LOGO_WEIGHT, t('fLogo', name), t('fLogoDetails', name));
+    if (logo === 'altered') add('visual.altered-logo', 'high', LOGO_WEIGHT, t('fAlteredLogo', name), t('fAlteredLogoDetails', name));
   }
 
   const score = Math.max(0, f.reduce((s, x) => s + x.weight, 0));

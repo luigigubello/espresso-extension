@@ -1,0 +1,53 @@
+# The neural network that recognises altered logos (model/).
+#
+# Pull requests: does the network in the repository know the logos of the
+# services? Started by hand: trains a new one and leaves it as an artifact. It
+# never commits it: a person reads the report and opens a pull request.
+name: Model
+
+on:
+  pull_request:
+    paths:
+      - services/official/**
+      - services/community/**
+      - model/**
+      - src/shared/logo.ts
+      - src/shared/logo-net.ts
+      - Dockerfile
+      - .github/workflows/model.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: bash # with pipefail
+        run: ./dev model-check | tee -a "$GITHUB_STEP_SUMMARY"
+
+  train:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./dev train
+      - run: cat dist/model/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logo-net
+          path: dist/model
+          if-no-files-found: error
