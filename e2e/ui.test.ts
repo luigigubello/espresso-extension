@@ -175,14 +175,14 @@ function findProblems(): string[] {
   return problems;
 }
 
-/** The problems of the ring around what has the focus. Null when the keyboard has left the page. */
-function checkFocus(): { id: string; problems: string[] } | null {
+/** The problems of the ring around what has the focus, or where the keyboard is: out of the page, or back where it started. */
+function checkFocus(): 'outside' | 'again' | string[] {
   const active = document.activeElement as HTMLElement | null;
-  if (!active || active === document.body) return null;
-  const w = window as unknown as { seen?: Map<Element, number> };
-  w.seen ??= new Map();
-  if (w.seen.has(active)) return null;
-  w.seen.set(active, w.seen.size);
+  if (!active || active === document.body || active.tagName === 'DIALOG') return 'outside';
+  const w = window as unknown as { seen?: Set<Element> };
+  w.seen ??= new Set();
+  if (w.seen.has(active)) return 'again';
+  w.seen.add(active);
 
   const problems: string[] = [];
   const e = active.closest<HTMLElement>('.button') ?? active; // the input of a file is invisible
@@ -209,7 +209,30 @@ function checkFocus(): { id: string; problems: string[] } | null {
   }
   const over = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 20));
   if (!over || !(e.contains(over) || over.contains(e))) problems.push(`hidden by ${over ? tools.describe(over) : 'the edge of the window'}`);
-  return { id: tools.describe(active), problems: problems.map((p) => `${tools.describe(e)}: ${p}`) };
+  return problems.map((p) => `${tools.describe(e)}: ${p}`);
+}
+
+/** What the user can press or fill, and the Tab key has never reached. */
+function findUnreached(): string[] {
+  const { seen } = window as unknown as { seen?: Set<Element> };
+  const root = document.querySelector('dialog[open]') ?? document.body;
+  return [...root.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary')]
+    .filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.matches(':disabled, input[type=radio]:not(:checked)') && !seen?.has(e))
+    .map((e) => `${tools.describe(e)}: the keyboard does not reach it`);
+}
+
+/** Goes around the whole page with the Tab key, wherever it starts. */
+async function tabAround(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  let outside = 0; // in a row: the keyboard leaves the page at the end, and comes back
+  for (let i = 0; i < 300 && outside < 5; i++) {
+    await page.keyboard.press('Tab');
+    const found = await page.evaluate(checkFocus);
+    if (found === 'again') break;
+    outside = found === 'outside' ? outside + 1 : 0;
+    if (found !== 'outside') problems.push(...found);
+  }
+  return [...problems, ...(await page.evaluate(findUnreached))];
 }
 
 const ITALIAN = SCREENS.map((s): Screen => ({ ...s, name: `${s.name}-it`, sizes: s.sizes.slice(-1), language: 'it' }));
@@ -227,15 +250,7 @@ for (const screen of [...SCREENS, ...ITALIAN]) {
         const { data } = await cdp.send('Page.captureScreenshot', { captureBeyondViewport: !(await page.$('dialog[open]')) });
         writeFileSync(`${PICTURES}${where}.png`, Buffer.from(data, 'base64'));
 
-        let stops = 0;
-        await page.evaluate(() => (document.activeElement as HTMLElement).blur());
-        for (; stops < 200; stops++) {
-          await page.keyboard.press('Tab');
-          const found = await page.evaluate(checkFocus);
-          if (!found) break;
-          problems.push(...found.problems.map((p) => `${where}: ${p}`));
-        }
-        assert.ok(stops >= 2, `${where}: the keyboard reaches only ${stops} controls`);
+        problems.push(...(await tabAround(page)).map((p) => `${where}: ${p}`));
         await page.close();
       }
     }
