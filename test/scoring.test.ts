@@ -319,3 +319,12 @@ test('a short name counts in the title, not anywhere in the text', () => {
   assert.equal(mentions('Tea login', ''), true);
   assert.equal(mentions('Login', 'have a cup of tea'), false);
 });
+
+test('the login of a router gets no points for its address', () => {
+  const at = (hostname: string) =>
+    evaluate(input({ url: `http://${hostname}/`, hostname, registrableDomain: null, page: signals({ hasPasswordField: true, hasLoginForm: true }), scripts: [{ ...analyzeScript(''), obfuscated: true }] }));
+  const router = at('192.168.1.1');
+  assert.equal(router.level, 'unknown');
+  assert.ok(!router.findings.some((f) => f.id === 'domain.ip'));
+  assert.ok(at('203.0.113.7').findings.some((f) => f.id === 'domain.ip'));
+});

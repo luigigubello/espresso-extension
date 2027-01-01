@@ -64,3 +64,8 @@ export function findLookalike(name: string, brands: readonly string[]): string |
 export function isIpAddress(host: string): boolean {
   return /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':') || host.startsWith('[');
 }
+
+/** An address of the local network, which a router, a NAS or a printer may have. */
+export function isLocalAddress(host: string): boolean {
+  return isIpAddress(host) && /^(?:10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|\[?(?:::1\]?$|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:))/i.test(host);
+}

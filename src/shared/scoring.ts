@@ -3,7 +3,7 @@
 import { SHORTENERS } from './defaults.ts';
 import { findKeywords, findKeywordsOutside, findPhrases } from './heuristics.ts';
 import { PHISHING_PHRASES } from './defaults.ts';
-import { findLookalike, hostnameOf, isIpAddress, matchesAny, matchesDomain } from './hostname.ts';
+import { findLookalike, hostnameOf, isIpAddress, isLocalAddress, matchesAny, matchesDomain } from './hostname.ts';
 import { days, months, t, warningTexts } from './i18n.ts';
 import type {
   DomainInfo,
@@ -93,7 +93,8 @@ export function evaluate(input: AnalysisInput): Verdict {
   }
 
   // --- Domain -------------------------------------------------------------
-  if (isIpAddress(host) && loginLike) add('domain.ip', 'high', 30, t('fIp'), t('fIpDetails'));
+  // The login of a router or of a NAS has a number as its address too.
+  if (isIpAddress(host) && !isLocalAddress(host) && loginLike) add('domain.ip', 'high', 30, t('fIp'), t('fIpDetails'));
   if (/^xn--|\.xn--/.test(host)) add('domain.punycode', 'medium', 15, t('fPunycode'), t('fPunycodeDetails'));
 
   // Both the address that the user sees and the one that gets the password.

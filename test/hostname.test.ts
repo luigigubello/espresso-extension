@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findLookalike, matchesDomain, withinOneEdit } from '../src/shared/hostname.ts';
+import { findLookalike, isLocalAddress, matchesDomain, withinOneEdit } from '../src/shared/hostname.ts';
 
 const BRANDS = ['microsoft', 'office 365', 'outlook', 'onedrive'];
 
@@ -31,4 +31,13 @@ test('withinOneEdit', () => {
 test('matchesDomain does not match partial labels', () => {
   assert.ok(matchesDomain('login.example.com', 'example.com'));
   assert.ok(!matchesDomain('notexample.com', 'example.com'));
+});
+
+test('the addresses of a home network are told from the public ones', () => {
+  for (const host of ['10.0.0.138', '127.0.0.1', '169.254.1.1', '172.16.0.1', '172.31.255.1', '192.168.1.1', '[::1]', '[fd12:3456::1]', '[fe80::1]']) {
+    assert.ok(isLocalAddress(host), host);
+  }
+  for (const host of ['8.8.8.8', '100.1.2.3', '172.15.0.1', '172.32.0.1', '192.169.1.1', '110.0.0.1', '[2001:db8::1]', '[::1:2]', '10.0.0.1.example.com', 'fd12.example.com']) {
+    assert.ok(!isLocalAddress(host), host);
+  }
 });

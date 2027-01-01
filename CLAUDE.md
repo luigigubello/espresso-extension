@@ -76,6 +76,7 @@ Detection
 - Looking for robots is not suspicious: 4 of 10 honest logins do it. Only a script that also leaves the page right after (`js.cloaking`) counts, wherever it goes. Scripts are read, never run: `revealed()` decodes escapes and base64 before the search.
 - Unreadable code counts only if it is written in the page: files of captchas and tag managers look obfuscated too. Code that decodes a text and runs it counts everywhere. Test a change on honest logins that were not used to choose it.
 - Missing data is not suspicious. A TLD without RDAP or a lookup that fails adds no points.
+- A numeric address of the local network gets no points: routers and NAS have one.
 - The age of a domain under a shared platform (private section of the Public Suffix List) means nothing: do not look it up.
 - Telegram bots are common in kits: 365 of 1848 phishing reports on urlquery in December 2026. The address counts only with a key or completed by the code, because help texts contain examples. A rule for Discord webhooks found nothing there and only gave a false alarm.
 - Every new signal needs a finding with a stable `id`, a `plain` text for the banner and the simple view that a non-technical user understands, a `message` with the details (`fName` and `fNameDetails` in the locale files), and tests for both a page that triggers it and one that does not.
