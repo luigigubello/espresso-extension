@@ -12,40 +12,44 @@ import net from '../../model/logo-net.json' with { type: 'json' };
 const SIDE = 24;
 const INPUT_NORM = 40;
 
-/** Logos at least this similar are the same. Chosen by the training: it only fits these weights. */
-export const ALTERED_LOGO: number = net.threshold;
 const TEXTURE = 0.6;
+const SAME_NAME = 0.9;
 
 interface Layer {
   in: number;
   out: number;
+  /** Of the square of cells that each output sees: 3 or 1. */
+  side: number;
   stride: number;
+  /** The layer whose input is added to the result. */
+  add: number | null;
   weights: Float32Array;
   bias: readonly number[];
 }
 
 /** The weights are stored with 8 bits, and a scale for each output. */
-function unpack(layer: { in: number; out: number; stride?: number; scale: number[]; bias: number[]; weights: string }): Layer {
+function unpack(layer: { in: number; out: number; side?: number; stride?: number; add?: number | null; scale: number[]; bias: number[]; weights: string }): Layer {
   const bytes = Int8Array.from(atob(layer.weights), (c) => c.charCodeAt(0));
   const each = bytes.length / layer.out;
   const weights = Float32Array.from(bytes, (v, i) => v * layer.scale[Math.floor(i / each)]!);
-  return { in: layer.in, out: layer.out, stride: layer.stride ?? 1, weights, bias: layer.bias };
+  return { in: layer.in, out: layer.out, side: layer.side ?? 1, stride: layer.stride ?? 1, add: layer.add ?? null, weights, bias: layer.bias };
 }
 
 let layers: { convolutions: Layer[]; output: Layer } | undefined;
 
-/** A 3x3 convolution with a border of zeros, then a ReLU. */
-function convolve(x: Float32Array, side: number, layer: Layer): Float32Array {
+/** A convolution with a border of zeros, what has to be added, then a ReLU. */
+function convolve(x: Float32Array, side: number, layer: Layer, added: Float32Array | null): Float32Array {
   const { stride, weights } = layer;
   const size = Math.ceil(side / stride);
+  const around = (layer.side - 1) / 2;
   const out = new Float32Array(layer.out * size * size);
   let w = 0;
   for (let o = 0; o < layer.out; o++) {
     const to = o * size * size;
     out.fill(layer.bias[o]!, to, to + size * size);
     for (let i = 0; i < layer.in; i++) {
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -around; dy <= around; dy++) {
+        for (let dx = -around; dx <= around; dx++) {
           const weight = weights[w++]!;
           // Only where the input is inside the picture.
           const first = dx < 0 ? 1 : 0;
@@ -61,7 +65,7 @@ function convolve(x: Float32Array, side: number, layer: Layer): Float32Array {
       }
     }
   }
-  for (let i = 0; i < out.length; i++) if (out[i]! < 0) out[i] = 0;
+  for (let i = 0; i < out.length; i++) out[i] = Math.max(0, out[i]! + (added ? added[i]! : 0));
   return out;
 }
 
@@ -88,8 +92,10 @@ export function embedLogo(print: Int8Array): Float32Array {
   layers ??= { convolutions: net.convolutions.map(unpack), output: unpack(net.output) };
   let side = SIDE;
   let x = normalize(Float32Array.from(print), INPUT_NORM);
+  const inputs: Float32Array[] = [];
   for (const layer of layers.convolutions) {
-    x = convolve(x, side, layer);
+    inputs.push(x);
+    x = convolve(x, side, layer, layer.add === null ? null : inputs[layer.add]!);
     side = Math.ceil(side / layer.stride);
   }
   x = halve(x, side);
@@ -105,6 +111,21 @@ export function embedLogo(print: Int8Array): Float32Array {
 /** Similarity of two results of embedLogo(), up to 1. */
 export function embeddingSimilarity(a: Float32Array, b: Float32Array): number {
   return a.reduce((sum, v, i) => sum + v * b[i]!, 0);
+}
+
+/**
+ * Whether a mark is the logo of a reference, maybe altered. Both come from embedLogo().
+ * The threshold is chosen by the training: it only fits these weights. Some logos of
+ * others are really alike, such as two letters G: a mark closer to one of them is theirs.
+ */
+export function sameLogo(mark: Float32Array, reference: Float32Array): boolean {
+  const value = embeddingSimilarity(mark, reference);
+  if (value < net.threshold || isTexture(reference)) return false;
+  return !net.lookalikes.some(({ numbers }) => {
+    const other = Float32Array.from(numbers);
+    // Unless the reference is the logo of that other brand.
+    return embeddingSimilarity(mark, other) >= value && embeddingSimilarity(reference, other) < SAME_NAME;
+  });
 }
 
 /** A photo, a code to scan, noise: the network finds them all alike, so it cannot compare them. */

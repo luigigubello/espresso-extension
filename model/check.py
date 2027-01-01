@@ -21,7 +21,7 @@ from pictures import SIDE, alter, brand_of, catalogue, exam, grid, grid_of, load
 ROOT = Path(__file__).resolve().parent.parent
 COPIES = 40
 FEW = 0.3
-TEXTURE = 0.6  # as in logo-net.ts
+TEXTURE, SAME_NAME = 0.6, 0.9  # as in logo-net.ts
 
 
 def service_logos():
@@ -63,10 +63,17 @@ def strangers():
     return [(item, g) for item, g in zip(items, grids) if g is not None]
 
 
+def recognised(marks, me, data):
+    """For each mark, whether it is this logo: the same as sameLogo() in logo-net.ts."""
+    alike = [n for n in (np.array(x["numbers"]) for x in data["lookalikes"]) if n @ me < SAME_NAME]
+    mine = marks @ me
+    return (mine >= data["threshold"]) & (mine > (marks @ np.stack(alike).T).max(1) if alike else True)
+
+
 def check(net, data, others, only=()):
     """A table for people, and whether everything is fine."""
     rows, good = ["| Service | Altered copies recognised | Logos of others taken for it |", "| --- | --- | --- |"], True
-    seen, threshold = net([g for _, g in others]), data["threshold"]
+    seen = net([g for _, g in others])
     for file, names, print_ in service_logos():
         if only and file not in only:
             continue
@@ -75,8 +82,8 @@ def check(net, data, others, only=()):
             rows.append(f"| {file} | not used | looks like a photo or a code, not like a logo |")
             good = False
             continue
-        copies = float((net(copies_of(print_)) @ me >= threshold).mean())
-        alike = [(float(s), others[i][0][4]) for i, s in enumerate(seen @ me) if s >= threshold and not same_brand(names, others[i][0])]
+        copies = float(recognised(net(copies_of(print_)), me, data).mean())
+        alike = [(float(seen[i] @ me), others[i][0][4]) for i in np.flatnonzero(recognised(seen, me, data)) if not same_brand(names, others[i][0])]
         wrong = ", ".join(f"{title} ({s:.2f})" for s, title in sorted(alike, reverse=True)[:5])
         rows.append(f"| {file} | {copies:.0%}{' (few)' if copies < FEW else ''} | {wrong or 'none'}{f' and {len(alike) - 5} more' if len(alike) > 5 else ''} |")
         good &= not alike

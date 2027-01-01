@@ -7,7 +7,7 @@
 
 import { decode, shapeOf, similarity, weakestPart } from './fingerprint.ts';
 import { decodeLogo, logoSimilarity } from './logo.ts';
-import { ALTERED_LOGO, embeddingSimilarity, embedLogo, isTexture } from './logo-net.ts';
+import { embedLogo, sameLogo } from './logo-net.ts';
 import { builtinReferences } from './services.ts';
 import type { ProtectedService } from './types.ts';
 
@@ -81,7 +81,7 @@ function compare({ print, marks }: Look, service: ProtectedService, threshold: n
   const { prints, logos } = referencesOf(service);
   const logo = logos.some((r) => marks.some((m) => logoSimilarity(m, r) >= SAME_LOGO))
     ? 'same'
-    : altered.length && logos.map(embeddingOf).some((r) => !isTexture(r) && altered.some((m) => embeddingSimilarity(m, r) >= ALTERED_LOGO))
+    : altered.length && logos.map(embeddingOf).some((r) => altered.some((m) => sameLogo(m, r)))
       ? 'altered'
       : null;
   const shape = shapeOf(print);

@@ -4,7 +4,7 @@ import net from '../model/logo-net.json' with { type: 'json' };
 import { DEFAULT_SETTINGS } from '../src/shared/defaults.ts';
 import { GRID_H, GRID_W } from '../src/shared/fingerprint.ts';
 import { decodeLogo } from '../src/shared/logo.ts';
-import { ALTERED_LOGO, embeddingSimilarity, embedLogo, isTexture } from '../src/shared/logo-net.ts';
+import { embedLogo, isTexture, sameLogo } from '../src/shared/logo-net.ts';
 import { builtinReferences, DEFAULT_SERVICES } from '../src/shared/services.ts';
 import { bestVisualMatch } from '../src/shared/visual.ts';
 
@@ -47,8 +47,18 @@ test('other shapes, and the logos of other services, are not', () => {
   for (const s of shapes) assert.equal(find([s]), null);
   for (const a of logos) {
     for (const b of logos) {
-      if (a.id !== b.id) assert.ok(embeddingSimilarity(embedLogo(a.logo), embedLogo(b.logo)) < ALTERED_LOGO, `${a.id} ${b.id}`);
+      if (a.id !== b.id) assert.ok(!sameLogo(embedLogo(a.logo), embedLogo(b.logo)), `${a.id} ${b.id}`);
     }
+  }
+});
+
+test('a known look-alike is not taken for the service, but can be a service too', () => {
+  assert.ok(net.lookalikes.length);
+  const google = logos.filter((l) => l.id === 'google').map((l) => embedLogo(l.logo));
+  for (const { name, numbers } of net.lookalikes) {
+    const other = Float32Array.from(numbers);
+    for (const g of google) assert.ok(!sameLogo(other, g) && sameLogo(g, g), name);
+    assert.ok(sameLogo(other, other), name);
   }
 });
 
@@ -56,7 +66,7 @@ test('a photo saved as a logo is not compared by the network', () => {
   let n = 7;
   const noise = () => Int8Array.from({ length: CELLS * 3 }, () => ((n = (n * 48271) % 2147483647) % 5 ? 0 : (n % 201) - 100));
   const [a, b] = [embedLogo(noise()), embedLogo(noise())];
-  assert.ok(embeddingSimilarity(a, b) >= ALTERED_LOGO && isTexture(a) && isTexture(b));
+  assert.ok(isTexture(a) && isTexture(b) && !sameLogo(a, b));
   for (const { id, logo } of logos) assert.ok(!isTexture(embedLogo(logo)), id);
 });
 

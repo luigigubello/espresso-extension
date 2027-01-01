@@ -20,7 +20,7 @@ Usage: ./dev <command>
   e2e                      build, then load the extension in headless Chromium
   lint-firefox             build, then run Mozilla's add-on linter
 
-  train                    train the neural network again (15 minutes), into dist/model
+  train                    train the neural network again (30 minutes), into dist/model
   train --exam             only examine the network in use again (1 minute)
   model-check [file...]    does the network know the logos in services/?
 
