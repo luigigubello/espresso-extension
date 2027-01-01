@@ -54,7 +54,7 @@ Privacy
 
 Security (every page is hostile)
 - Put page data in the UI with `textContent`, never `innerHTML`.
-- The banner and the password question go through `mount()` in `content/overlay.ts`: closed shadow root, `:host` rules with `!important` (without it the page can hide them), put back when removed or moved. They ignore untrusted events.
+- The banner and the password question go through `mount()` in `content/overlay.ts`: closed shadow root, `:host` rules with `!important` (without it the page can hide them), put back when removed or moved, and shown in the top layer as a popover: a filter or a transform on `<html>` would change their colour or move them out of the screen. They ignore untrusted events.
 - "Type it anyway" is valid only for the open page and never marks the site as trusted. In a frame, `guard.ts` only blocks and reports: the question is shown by the page.
 - Only extension pages can change state: privileged messages check `fromExtensionPage(sender)` in `background/index.ts`. A click on the banner may open the confirmation page but must never mark a false positive by itself.
 - False positives are stored per full hostname. Trusting `foo.pages.dev` must not trust `pages.dev`. With a login in a frame of another site only the pair is trusted (`trustKey()`). Each entry keeps the reasons of the alarm (`shared/trust.ts`).

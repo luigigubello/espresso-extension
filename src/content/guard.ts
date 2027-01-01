@@ -69,11 +69,10 @@ const BUTTON_DELAY = 1000;
 
 const STYLE = `
 .veil {
-  position: fixed; inset: 0; z-index: 2147483647; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 16px; border: 0;
+  position: fixed; inset: 0; padding: 16px; display: grid; place-items: center;
   overflow: auto; background: rgba(43,26,16,.6); --edge: #6d130e;
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff;
 }
-.veil:popover-open, .veil.plain { display: grid; place-items: center; }
 .box { width: 100%; max-width: 440px; display: grid; gap: 14px; padding: 20px; background: #b3261e; border-radius: 8px; border-bottom: 6px solid var(--edge); box-shadow: 0 12px 40px rgba(43,26,16,.5); overflow-wrap: anywhere; }
 .head { display: flex; gap: 14px; align-items: center; }
 h1 { font-size: 20px; line-height: 1.25; font-weight: 800; outline: none; }
@@ -123,13 +122,7 @@ export function askBeforeTyping(verdict: Verdict, onAllow: () => void): void {
     if (e.isTrusted && e.key === 'Escape') closeQuestion();
   };
   addEventListener('keydown', onKey, true);
-  const unmount = mount('espresso-question', STYLE, veil, () => {
-    // The top layer is above every element of the page, whatever its z-index.
-    if (typeof veil.showPopover === 'function') {
-      veil.popover = 'manual';
-      if (!veil.matches(':popover-open')) veil.showPopover();
-    } else veil.classList.add('plain');
-  });
+  const unmount = mount('espresso-question', STYLE, veil, true);
   question = {
     title,
     close: () => {

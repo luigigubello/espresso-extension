@@ -1,11 +1,17 @@
 // What the banner and the password question have in common: a closed shadow
 // root, so page scripts and styles cannot read or restyle it. The page can
 // still remove the host element: it is put back.
+//
+// The content is a popover, which the browser draws in the top layer: above
+// every element of the page, and out of reach of what the page does to the
+// elements around it. A filter on <html> would make a red banner green, and a
+// transform would move it out of the screen.
 
 /** "!important" inside a shadow root wins over the style sheets and the style attribute of the page. */
 const BASE_STYLE = `
 :host { all: initial !important; display: block !important; }
 * { box-sizing: border-box; }
+[popover] { inset: auto; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: visible; }
 h1, p, ul { margin: 0; }
 button {
   font: inherit; font-weight: 700; border-radius: 6px; padding: 7px 14px; margin: 0 0 3px; cursor: pointer;
@@ -23,26 +29,51 @@ button:disabled { opacity: .5; cursor: default; }
 `;
 
 const shown = new Set<HTMLElement>();
+/** What has to stay above the other boxes. */
+let first: HTMLElement | null = null;
 
-/** Adds `content` to the page and keeps it there until the returned function is called. */
-export function mount(tag: string, style: string, content: HTMLElement, onAttach = () => {}): () => void {
+/** The last popover that opens is above the others. */
+function raise(content: HTMLElement): void {
+  if (!content.isConnected) return; // it opens again when it is put back
+  const focused = (content.getRootNode() as ShadowRoot).activeElement;
+  content.hidePopover();
+  content.showPopover();
+  if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+}
+
+/** The top layer does not stop the zoom of <html>, which could make the content too small to read. */
+function undoZoom(content: HTMLElement): void {
+  const zoom = String(1 / (Number(getComputedStyle(document.documentElement).zoom) || 1));
+  if (content.style.zoom !== zoom) content.style.zoom = zoom;
+}
+
+/** Adds `content` to the page and keeps it there, above the other boxes if asked, until the returned function is called. */
+export function mount(tag: string, style: string, content: HTMLElement, above = false): () => void {
   const host = document.createElement(tag);
   const sheet = document.createElement('style');
   sheet.textContent = BASE_STYLE + style;
   host.attachShadow({ mode: 'closed' }).append(sheet, content);
+  content.popover = 'manual'; // nothing else closes it
   const attach = () => {
     document.documentElement.append(host);
-    onAttach();
+    if (!content.matches(':popover-open')) content.showPopover();
+    undoZoom(content);
+    if (first && first !== content) raise(first);
   };
   // Also when the page moves it, for example into a hidden element.
   const keeper = new MutationObserver(() => {
     if (host.parentNode !== document.documentElement) attach();
   });
+  const sizes = new ResizeObserver(() => undoZoom(content));
   shown.add(content);
+  if (above) first = content;
   attach();
+  sizes.observe(content);
   keeper.observe(document.documentElement, { childList: true });
   return () => {
     keeper.disconnect();
+    sizes.disconnect();
+    if (first === content) first = null;
     shown.delete(content);
     host.remove();
   };
