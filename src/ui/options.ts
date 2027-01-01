@@ -221,7 +221,8 @@ function serviceCard(svc: ProtectedService): HTMLElement {
 }
 
 function removeButton(svc: ProtectedService): HTMLElement {
-  const remove = el('button', { className: 'danger', textContent: t('remove') });
+  // With the name: the button is below the field to add an address.
+  const remove = el('button', { className: 'danger', textContent: `${t('remove')} ${svc.name}` });
   remove.addEventListener('click', async () => {
     if (!confirm(t(svc.builtin ? 'stopProtectingBuiltin' : 'stopProtecting', svc.name))) return;
     if (svc.builtin) await protectBuiltin(svc.id, false);

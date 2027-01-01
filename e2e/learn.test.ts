@@ -241,6 +241,11 @@ test('the user can change the addresses of a built-in service, remove it and bri
   await until('back', async () => (await card.count()) === 1);
   await options.click('#search-services');
   await until('all', async () => (await options.locator('#search-results li').count()) >= 7);
+  // A long list of addresses is cut, unless the user looks for one of the others.
+  const hidden = options.locator('#search-results code', { hasText: 'outlook.office365.com' });
+  assert.equal(await hidden.isVisible(), false);
+  await options.fill('#search', 'outlook.office365');
+  await until('address', () => hidden.isVisible());
   await options.fill('#search', 'nothing like this');
   await until('none', () => options.getByText('Nothing found').isVisible());
   await options.fill('#search', 'accounts.google');

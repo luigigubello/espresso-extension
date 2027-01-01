@@ -46,6 +46,22 @@ test('the page cannot hide the banner with styles or by moving it', async () => 
   await page.close();
 });
 
+test('on a phone the banner leaves most of the page visible', async () => {
+  const page = await openKit('phone.test');
+  for (const [width, height, most] of [[390, 780, 1 / 3], [360, 640, 0.4], [780, 390, 0.5]] as const) {
+    await page.setViewportSize({ width, height });
+    const covered = await page.evaluate(() => {
+      let y = 0;
+      while (y < innerHeight && document.elementFromPoint(innerWidth / 2, y)?.localName === 'espresso-warning') y++;
+      return y / innerHeight;
+    });
+    assert.ok(covered > 0 && covered <= most, `${Math.round(covered * 100)}% covered at ${width}x${height}`);
+    const rows = await Promise.all(['Leave this page', 'Dismiss', 'False alarm?'].map((label) => bannerButton(page, label)));
+    assert.ok(Math.max(...rows.map((b) => b.y)) - Math.min(...rows.map((b) => b.y)) < 10, `buttons on more than one line at ${width}x${height}`);
+  }
+  await page.close();
+});
+
 test('a password is not typed on a dangerous page until the user insists', async () => {
   const page = await openKit('guard.test');
   const value = () => page.inputValue('input[type=password]');
