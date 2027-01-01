@@ -23,6 +23,7 @@ import { renderModeChoice } from './mode.ts';
 import { download } from './pages.ts';
 import { initSearch } from './search.ts';
 import { exportButton, initImport } from './share.ts';
+import { initThemeSwitch } from './theme.ts';
 import { initView } from './view.ts';
 
 const BOOL_KEYS = [
@@ -221,8 +222,7 @@ function serviceCard(svc: ProtectedService): HTMLElement {
 }
 
 function removeButton(svc: ProtectedService): HTMLElement {
-  // With the name: the button is below the field to add an address.
-  const remove = el('button', { className: 'danger', textContent: `${t('remove')} ${svc.name}` });
+  const remove = el('button', { className: 'danger', textContent: t('removeService') });
   remove.addEventListener('click', async () => {
     if (!confirm(t(svc.builtin ? 'stopProtectingBuiltin' : 'stopProtecting', svc.name))) return;
     if (svc.builtin) await protectBuiltin(svc.id, false);
@@ -322,7 +322,7 @@ async function importData(file: File): Promise<void> {
 async function main(): Promise<void> {
   await initPage();
   initLanguage($('language'));
-  await Promise.all([loadSettings(), renderTrustedSites()]);
+  await Promise.all([initThemeSwitch($('theme')), loadSettings(), renderTrustedSites()]);
   await initView($('view'), () => renderServices());
   initCalibration();
   $('save-settings').addEventListener('click', () => storeSettings().catch((e) => ($('settings-status').textContent = errorText(e))));

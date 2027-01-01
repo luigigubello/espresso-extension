@@ -1,4 +1,4 @@
-import type { PageSignals, Sample, Verdict } from './types.ts';
+import type { PageSignals, Sample, Theme, Verdict } from './types.ts';
 
 /** Messages sent to the background worker. */
 export type Request =
@@ -55,7 +55,7 @@ export type TabMessage =
   | { type: 'located' }
   | { type: 'password-attempt' }
   /** Asks to go to the login page and approve it. `round` changes with each new question. */
-  | { type: 'ask-login'; round: number; texts: { title: string; text: string; problem: string; approve: string; reopen: string } }
+  | { type: 'ask-login'; round: number; theme: Theme; texts: { title: string; text: string; problem: string; approve: string; reopen: string } }
   // To a frame.
   | { type: 'frame-signals' }
   | { type: 'locate-in-frame' }

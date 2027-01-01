@@ -17,9 +17,15 @@ function addresses(hosts: readonly string[], on: boolean, query: string): HTMLEl
   const all = hosts.map((d) => el('code', { textContent: d }));
   // Every address of one that is off: adding the service makes them official.
   if (!on || all.length <= SHOWN + 1) return all;
-  const more = el('details', {}, el('summary', { textContent: t('moreAddresses', all.length - SHOWN) }), ...all.slice(SHOWN));
-  more.open = !!query && hosts.slice(SHOWN).some((d) => d.includes(query)); // the address that the user is looking for
-  return [...all.slice(0, SHOWN), more];
+  const button = el('button', { className: 'link more' });
+  const show = (open: boolean) => {
+    for (const code of all.slice(SHOWN)) code.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    button.textContent = open ? t('fewerAddresses') : t('moreAddresses', all.length - SHOWN);
+  };
+  button.addEventListener('click', () => show(button.getAttribute('aria-expanded') === 'false'));
+  show(!!query && hosts.slice(SHOWN).some((d) => d.includes(query))); // the address that the user is looking for
+  return [...all, button];
 }
 
 function row(service: ProtectedService, on: boolean, query: string): HTMLElement {
@@ -29,10 +35,11 @@ function row(service: ProtectedService, on: boolean, query: string): HTMLElement
     await protectBuiltin(service.id, !on);
     await render();
   });
-  const name = el('div', {}, el('strong', { textContent: service.name }), ' ');
+  const initial = el('span', { className: 'initial', textContent: [...service.name][0]!.toUpperCase() });
+  initial.setAttribute('aria-hidden', 'true');
+  const name = el('div', { className: 'name' }, el('strong', { textContent: service.name }));
   if (SERVICES[service.id]!.community) name.append(el('span', { className: 'chip missing', textContent: t('community') }));
-  name.append(...addresses(service.legitDomains, on, query));
-  return el('li', {}, name, button);
+  return el('li', {}, initial, el('div', {}, name, ...addresses(service.legitDomains, on, query)), button);
 }
 
 let latest = 0;

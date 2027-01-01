@@ -109,9 +109,13 @@ export interface ProtectedService {
   shipped?: { legitDomains: string[]; brandKeywords: string[] };
 }
 
+/** "system" follows the browser, which follows the device. */
+export type Theme = 'system' | 'light' | 'dark';
+
 export interface Settings {
   /** Empty to follow the browser. */
   language: Language | '';
+  theme: Theme;
   /** Show scores, thresholds and calibration in the popup and in the settings. */
   advancedView: boolean;
   /** The user has read how to add a login page: do not explain it again. */

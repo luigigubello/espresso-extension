@@ -1,5 +1,6 @@
 import { loadLanguage, t, type MessageKey } from '../shared/i18n.ts';
 import type { Settings, Verdict } from '../shared/types.ts';
+import { followTheme } from './theme.ts';
 
 export function $(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -18,22 +19,27 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
-/** A red bin. `label` says what it removes, for screen readers and on hover. */
-export function binButton(label: string): HTMLButtonElement {
+/** Drawn with lines, on a grid of 16×16. */
+export function icon(d: string): SVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 16 16');
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(svg.namespaceURI, 'path');
-  path.setAttribute('d', 'M2.5 4h11M6 4V2.5h4V4M4 4l.6 9.5h6.8L12 4M6.7 6.7v4.2M9.3 6.7v4.2');
+  path.setAttribute('d', d);
   svg.append(path);
-  const button = el('button', { className: 'bin', title: label }, svg);
+  return svg;
+}
+
+/** A red bin. `label` says what it removes, for screen readers and on hover. */
+export function binButton(label: string): HTMLButtonElement {
+  const button = el('button', { className: 'bin', title: label }, icon('M2.5 4h11M6 4V2.5h4V4M4 4l.6 9.5h6.8L12 4M6.7 6.7v4.2M9.3 6.7v4.2'));
   button.setAttribute('aria-label', label);
   return button;
 }
 
 /** The pages have no text of their own: every page calls this before anything else. */
 export async function initPage(): Promise<void> {
-  await loadLanguage();
+  await Promise.all([loadLanguage(), followTheme()]);
   document.documentElement.lang = t('lang');
   for (const e of document.querySelectorAll<HTMLElement>('[data-i18n]')) e.textContent = t(e.dataset.i18n as MessageKey);
   for (const e of document.querySelectorAll<HTMLInputElement>('[data-i18n-placeholder]')) e.placeholder = t(e.dataset.i18nPlaceholder as MessageKey);

@@ -5,7 +5,7 @@ import { hostnameOf, isIpAddress, matchesAny } from '../shared/hostname.ts';
 import { errorText, t } from '../shared/i18n.ts';
 import type { Layout, LayoutResult, TabMessage } from '../shared/messages.ts';
 import { addHosts, addService, refuseTakenName, serviceToLearn } from '../shared/services.ts';
-import { clearTab, editServices, getLoginFrameIds, getServices, getVerdict } from '../shared/storage.ts';
+import { clearTab, editServices, getLoginFrameIds, getServices, getSettings, getVerdict } from '../shared/storage.ts';
 import { encode } from '../shared/fingerprint.ts';
 import type { ProtectedService, Sample, Verdict } from '../shared/types.ts';
 import { closestService, logoSimilarityOf, serviceSimilarity } from '../shared/visual.ts';
@@ -215,6 +215,7 @@ async function askForLogin({ tabId, windowId, address }: OpenedPage, problem: st
   const message: TabMessage = {
     type: 'ask-login',
     round: ++round,
+    theme: (await getSettings()).theme,
     texts: { title: t('askTitle'), text: t('askText'), problem, approve: t('approve'), reopen: t('reopen') },
   };
   try {
