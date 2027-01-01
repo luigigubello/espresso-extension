@@ -268,5 +268,7 @@
   "fForm": { "message": "Il modulo di questa pagina somiglia a quello di $1." },
   "fFormDetails": { "message": "Il modulo somiglia alla pagina di login di $1 (al $2%), la parte con il logo no. Succede a molti login onesti." },
   "fLogo": { "message": "Questa pagina mostra il logo di $1, ma questo non è un sito di $1." },
-  "fLogoDetails": { "message": "Un marchio sopra il campo di login somiglia al logo di $1, su un dominio non di $1." }
+  "fLogoDetails": { "message": "Un marchio sopra il campo di login somiglia al logo di $1, su un dominio non di $1." },
+  "fAlteredLogo": { "message": "Questa pagina mostra un logo che somiglia a quello di $1, ma questo non è un sito di $1." },
+  "fAlteredLogoDetails": { "message": "La rete neurale riconosce il logo di $1, modificato, in un marchio sopra il campo di login, su un dominio non di $1." }
 }

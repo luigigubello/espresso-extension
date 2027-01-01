@@ -87,7 +87,7 @@ test('typical PhaaS Microsoft lure is dangerous', () => {
   assert.ok(ids.includes('js.cloaking'));
 });
 
-const looksLike = (over: Partial<VisualMatch> = {}): VisualMatch => ({ serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.95, look: 'same', logo: false, ...over });
+const looksLike = (over: Partial<VisualMatch> = {}): VisualMatch => ({ serviceId: 'microsoft', serviceName: 'Microsoft', similarity: 0.95, look: 'same', logo: null, ...over });
 
 test('a visual match alone on an unknown login page is dangerous', () => {
   const v = evaluate(
@@ -106,9 +106,10 @@ test('the other visual signals count less, and add up', () => {
   };
   // Many honest logins have a similar form.
   assert.deepEqual(run({ look: 'form' }), ['unknown', ['visual.form']]);
-  assert.deepEqual(run({ look: null, logo: true }), ['suspicious', ['visual.logo']]);
+  assert.deepEqual(run({ look: null, logo: 'same' }), ['suspicious', ['visual.logo']]);
+  assert.deepEqual(run({ look: null, logo: 'altered' }), ['suspicious', ['visual.altered-logo']]);
   assert.deepEqual(run({ look: 'recoloured' }), ['suspicious', ['visual.recoloured']]);
-  assert.deepEqual(run({ look: 'recoloured', logo: true }), ['dangerous', ['visual.recoloured', 'visual.logo']]);
+  assert.deepEqual(run({ look: 'recoloured', logo: 'same' }), ['dangerous', ['visual.recoloured', 'visual.logo']]);
   assert.deepEqual(run({ look: null }), ['unknown', []]);
 });
 

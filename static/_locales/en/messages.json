@@ -268,5 +268,7 @@
   "fForm": { "message": "The form on this page looks like the one of $1." },
   "fFormDetails": { "message": "The form looks like the $1 login page ($2% similar), the part with the logo does not. Many honest logins do." },
   "fLogo": { "message": "This page shows the $1 logo, but this is not a $1 site." },
-  "fLogoDetails": { "message": "A mark above the login field looks like the $1 logo, on a non-$1 domain." }
+  "fLogoDetails": { "message": "A mark above the login field looks like the $1 logo, on a non-$1 domain." },
+  "fAlteredLogo": { "message": "This page shows a logo that looks like the one of $1, but this is not a $1 site." },
+  "fAlteredLogoDetails": { "message": "The neural network recognises the $1 logo, altered, in a mark above the login field, on a non-$1 domain." }
 }

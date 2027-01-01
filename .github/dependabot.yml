@@ -16,6 +16,9 @@ updates:
       # Another major version of Node is a choice: package.json and @types/node follow it.
       - dependency-name: node
         update-types: ["version-update:semver-major"]
+      # The packages of model/requirements.txt are for this Python.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: npm
     directory: /
