@@ -139,6 +139,7 @@
   "searchText": { "message": "Servizi che Espresso conosce già. Quelli della community sono proposti da altre persone e restano spenti finché non li aggiungi." },
   "searchLabel": { "message": "Nome o indirizzo" },
   "community": { "message": "community" },
+  "moreAddresses": { "message": "e altri $1" },
   "nothingFound": { "message": "Nessun risultato. Puoi aggiungerlo tu con \"Aggiungi nuovo login\"." },
   "notLearned": { "message": "Espresso non conosce ancora l'aspetto di questo login: riconosce le copie solo da nome e indirizzo." },
   "howItWorks": { "message": "Come funziona?" },

@@ -139,6 +139,7 @@
   "searchText": { "message": "Services that Espresso already knows. Those of the community were proposed by other people, and are off until you add them." },
   "searchLabel": { "message": "Name or address" },
   "community": { "message": "community" },
+  "moreAddresses": { "message": "and $1 more" },
   "nothingFound": { "message": "Nothing found. You can add it yourself with \"Add new login\"." },
   "notLearned": { "message": "Espresso does not know yet how this login looks, so it recognises its copies only by name and address." },
   "howItWorks": { "message": "How does it work?" },

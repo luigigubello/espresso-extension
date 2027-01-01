@@ -79,6 +79,13 @@ const STYLE = `
 h1 { font-size: 20px; line-height: 1.25; font-weight: 800; outline: none; }
 .address { padding: 8px 12px; border-radius: 6px; background: var(--edge); font-weight: 700; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+@media (max-width: 600px), (max-height: 480px) {
+  .veil { font-size: 14px; }
+  .box { max-width: 360px; gap: 12px; padding: 16px; border-bottom-width: 5px; }
+  .head { gap: 10px; }
+  h1 { font-size: 18px; }
+  .icon { width: 32px; height: 32px; font-size: 19px; }
+}
 `;
 
 let question: { title: HTMLElement; close: () => void } | null = null;

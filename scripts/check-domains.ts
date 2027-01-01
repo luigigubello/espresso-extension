@@ -91,4 +91,4 @@ if (bad.length) {
   console.log(`\n❌ Check these now. If the domain has a new owner, take it out of services/ and publish a release:\n${bad.sort().map((l) => `- ${l}`).join('\n')}`);
   process.exit(1);
 }
-console.log('\n✓ Nothing to worry about in the others');
+console.log(`\n✓ Nothing to worry about${unknown.length ? ' in the others' : ''}`);

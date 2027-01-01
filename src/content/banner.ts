@@ -18,12 +18,16 @@ h1 { font-size: 18px; line-height: 1.3; font-weight: 800; }
 ul { margin-top: 4px; padding-left: 18px; }
 li { margin: 2px 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-@media (max-width: 600px) {
-  .bar { font-size: 14px; padding: 12px 14px; }
-  .body { flex-basis: 200px; }
-  h1 { font-size: 16px; }
-  .icon { width: 32px; height: 32px; font-size: 19px; align-self: start; }
-  .actions { flex-basis: 100%; }
+/* Phones, also on their side: the reasons use the whole width and the buttons fit in one line, to leave the page visible. */
+@media (max-width: 600px), (max-height: 480px) {
+  .bar { font-size: 13px; line-height: 1.35; padding: 10px 12px; gap: 6px 10px; border-bottom-width: 4px; }
+  .body { display: contents; }
+  h1 { flex: 1 1 0; min-width: 0; font-size: 15px; line-height: 1.25; }
+  ul { flex-basis: 100%; margin: 0; }
+  .icon { width: 28px; height: 28px; font-size: 17px; }
+  .actions { flex-basis: 100%; gap: 6px; margin-top: 2px; }
+  button { padding: 7px 9px; }
+  button.quiet { font-size: 12px; padding: 7px 0; }
 }
 `;
 
