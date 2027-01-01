@@ -7,7 +7,7 @@ import { button, element, mount } from './overlay.ts';
 // In a corner: account menus are at the top, cookie notices mostly at the bottom.
 const STYLE = `
 .box {
-  position: fixed; left: 16px; bottom: 16px; z-index: 2147483647; width: 340px; max-width: calc(100vw - 32px);
+  position: fixed; left: 16px; bottom: 16px; width: 340px; max-width: calc(100vw - 32px);
   font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere;
   color: #2b1a10; background: #fffdf8; border: 2px solid #2b1a10; border-radius: 8px; box-shadow: 0 5px 0 rgba(43,26,16,.3);
   padding: 14px 16px; display: grid; gap: 10px;

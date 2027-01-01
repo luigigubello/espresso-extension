@@ -46,6 +46,40 @@ test('the page cannot hide the banner with styles or by moving it', async () => 
   await page.close();
 });
 
+test('the page cannot change the banner from the element that contains it', async () => {
+  const page = await openKit('around.test');
+  const blank = await context.newPage();
+  /** The colour on screen near the corner of the banner, and where its button is. */
+  const look = async () => {
+    await page.bringToFront();
+    const picture = (await page.screenshot()).toString('base64');
+    const colour = await blank.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      canvas.drawImage(image, 0, 0);
+      return [...canvas.getImageData(5, 5, 1, 1).data];
+    }, picture);
+    const { x, y } = await bannerButton(page, 'Leave this page');
+    return { colour, x: Math.round(x), y: Math.round(y), onTop: await onTop(page, 'Leave this page') };
+  };
+  const normal = await look();
+  assert.deepEqual(normal.colour, [0xb3, 0x26, 0x1e, 255]);
+  const changed = [];
+  for (const style of [
+    'filter: hue-rotate(100deg)', 'opacity: 0.01', 'transform: translateY(-100vh)', 'scale: 0.05', 'clip-path: inset(300px 0 0 0)',
+    'mix-blend-mode: difference', 'mask: linear-gradient(transparent, transparent)', 'zoom: 0.1', 'visibility: hidden', 'contain: strict; height: 0',
+  ]) {
+    await page.evaluate((css) => document.documentElement.setAttribute('style', css), style);
+    const now = await look();
+    if (JSON.stringify(now) !== JSON.stringify(normal)) changed.push([style, now]);
+  }
+  assert.deepEqual(changed, []);
+  await blank.close();
+  await page.close();
+});
+
 test('on a phone the banner leaves most of the page visible', async () => {
   const page = await openKit('phone.test');
   for (const [width, height, most] of [[390, 780, 1 / 3], [360, 640, 0.4], [780, 390, 0.5]] as const) {
@@ -73,6 +107,15 @@ test('a password is not typed on a dangerous page until the user insists', async
   await until('question', () => asked(page));
   await page.keyboard.type('secret');
   assert.equal(await value(), '');
+  // The banner comes back under the question, which keeps the focus.
+  await page.evaluate(() => document.querySelector('espresso-warning')!.remove());
+  await until('banner back', () => hasBanner(page));
+  assert.equal(await onTop(page, 'Dismiss'), 'espresso-question');
+  assert.equal(await page.evaluate(() => document.activeElement?.localName), 'espresso-question');
+  // Also when the page removes both.
+  await page.evaluate(() => document.querySelectorAll('espresso-question, espresso-warning').forEach((e) => e.remove()));
+  await until('both back', async () => (await hasBanner(page)) && (await asked(page)));
+  assert.equal(await onTop(page, 'Dismiss'), 'espresso-question');
 
   // Not even if the page hides the question, clicks for the user or takes the focus back.
   await page.addStyleTag({ content: 'espresso-question { display: none !important } dialog { position: fixed; inset: 0; width: 100vw; height: 100vh }' });

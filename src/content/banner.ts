@@ -6,7 +6,7 @@ import { button, element, leaveButton, mount, warningIcon } from './overlay.ts';
 
 const STYLE = `
 .bar {
-  position: fixed; inset: 0 0 auto 0; z-index: 2147483647;
+  position: fixed; inset: 0 0 auto 0;
   font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: #fff; padding: 14px 18px; border-bottom: 5px solid var(--edge); box-shadow: 0 6px 18px rgba(43,26,16,.35);
   display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center;
