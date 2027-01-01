@@ -10,12 +10,12 @@ const STYLE = `
 .box {
   position: fixed; left: 16px; bottom: 16px; width: 340px; max-width: calc(100vw - 32px);
   font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere;
-  --fg: #2b1a10; --line: #2b1a10; --problem: #b3261e;
+  --fg: #2b1a10; --line: #2b1a10; --problem: #b3261e; --ring: #8a5215;
   color: var(--fg); background: #fffdf8; border: 2px solid var(--line); border-radius: 8px; box-shadow: 0 5px 0 rgba(43,26,16,.3);
   padding: 14px 16px; display: grid; gap: 10px;
 }
 h1 { font-size: 17px; line-height: 1.3; font-weight: 800; }
-.box.dark { --fg: #f5ecdc; --line: #8a6b4f; --problem: #ff9488; background: #231912; }
+.box.dark { --fg: #f5ecdc; --line: #8a6b4f; --problem: #ff9488; --side: #8a6b4f; --ring: #f5bd6e; background: #231912; }
 .problem { font-weight: 700; color: var(--problem); }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 button.primary { background: #e09a45; }

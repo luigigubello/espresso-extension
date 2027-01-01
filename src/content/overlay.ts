@@ -18,10 +18,10 @@ button {
   border: 1.5px solid currentColor; background: transparent; color: inherit;
 }
 /* The edge below is inside the box, so that the focus ring goes around it (as in static/ui/ui.css). */
-button.primary { background: #fffdf8; color: #2b1a10; border-color: #2b1a10; box-shadow: inset 0 -3px 0 #2b1a10; margin: 0; padding-bottom: 10px; }
+button.primary { background: #fffdf8; color: #2b1a10; border-color: var(--side, #2b1a10); box-shadow: inset 0 -3px 0 var(--side, #2b1a10); margin: 0; padding-bottom: 10px; }
 button.primary:active { margin-top: 3px; padding-bottom: 7px; box-shadow: none; }
 button.quiet { font-size: 13px; font-weight: 600; padding: 7px 6px; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
-button:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--ring, #fff); outline-offset: 2px; } /* the warnings are red or orange */
 button:disabled { opacity: .5; cursor: default; }
 .icon {
   flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
